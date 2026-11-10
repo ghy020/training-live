@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: 安全问题
+    url: https://github.com/yongsjp41-crypto/training-live/security/policy
+    about: 请勿公开提交安全漏洞，按 SECURITY.md 的方式私下报告。
+  - name: 使用与部署问题
+    url: https://github.com/yongsjp41-crypto/training-live/blob/main/README.md
+    about: 先看 README 的快速开始与已知限制。

@@ -1,0 +1,26 @@
+# 培训现场互动系统 · Caddyfile 样例（自动 HTTPS，最省事）
+# 用法：把域名解析到服务器后，覆盖 /etc/caddy/Caddyfile 然后 systemctl reload caddy
+
+train.example.com {
+	encode gzip
+
+	# SSE：Caddy 默认不缓冲流式响应，这里显式拉长超时即可
+	handle /api/events {
+		reverse_proxy 127.0.0.1:8080 {
+			header_up Connection ""
+			transport http {
+				read_timeout 3600s
+			}
+		}
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	request_body {
+		max_size 40MB
+	}
+}
+
+# 只想先用 IP + HTTP 试跑，把上面的域名那行换成：:80

@@ -1,0 +1,48 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Node 22 端到端自检
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: 必备文件检查
+        run: |
+          test -f README.md && test -f LICENSE && test -f .gitignore
+          test -f SECURITY.md && test -f CONTRIBUTING.md
+          test -f server.js && test -f scripts/selftest.js
+
+      - name: 运行时能力检查
+        run: |
+          node -v
+          node -e "require('node:sqlite'); console.log('node:sqlite available')"
+
+      - name: JavaScript 语法检查
+        run: |
+          for f in server.js lib/*.js scripts/*.js web/assets/*.js; do node --check "$f"; done
+
+      - name: Shell 脚本语法检查
+        run: |
+          for f in 部署/*.sh 启动-Mac.command; do bash -n "$f"; done
+
+      - name: 端到端自检（254 项）
+        run: node --no-warnings scripts/selftest.js
+
+      - name: 占位符与敏感信息检查
+        run: |
+          ! grep -RInE 'dev@localhost|your-email@example|<your-account>|<your-fork-url>' --exclude-dir=.git --exclude=ci.yml .
+          ! grep -RInE 'ghp_[A-Za-z0-9]+|BEGIN PRIVATE KEY|10\.0\.0\.21' --exclude-dir=.git --exclude='*.docx' --exclude=ci.yml .

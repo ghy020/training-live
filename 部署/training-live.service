@@ -1,0 +1,32 @@
+# 培训现场互动系统 · systemd 单元模板
+# install-local.sh 会自动生成正式版本（替换路径与 Node 位置）。
+# 手工安装时：把下面 {{}} 里的值替换后写入 /etc/systemd/system/training-live.service
+
+[Unit]
+Description=培训现场互动系统（学员端/导师端/数据大屏/遥控器）
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory={{SRC}}
+# PORT / HOST / DATA_DIR / ACCESS_CODE / COACH_PASS 都放这个文件里（chmod 600）
+EnvironmentFile=-{{SRC}}/deploy.env
+ExecStart={{NODE}} --no-warnings {{SRC}}/server.js
+Restart=always
+RestartSec=3
+StandardOutput=append:/var/log/training-live.log
+StandardError=append:/var/log/training-live.log
+LimitNOFILE=65535
+
+# 可选加固：非 root 运行（此时 PORT 必须 >1024，由 nginx/Caddy 转发到 80）
+# User=training
+# Group=training
+# NoNewPrivileges=true
+# PrivateTmp=true
+# ProtectSystem=full
+# ProtectHome=true
+# ReadWritePaths={{SRC}}/data
+
+[Install]
+WantedBy=multi-user.target

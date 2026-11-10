@@ -1,0 +1,1436 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>导师后台 · 培训现场互动</title>
+<link rel="stylesheet" href="/assets/app.css">
+<style>
+  body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  .c-head { flex: none; display: flex; align-items: center; gap: 14px; padding: 12px 18px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .c-head h1 { font-size: 18px; }
+  .c-head .kv { display: flex; gap: 16px; font-size: 13px; color: var(--muted); }
+  .c-head .kv b { color: var(--text); font-size: 16px; font-variant-numeric: tabular-nums; }
+  .c-body { flex: 1; display: flex; min-height: 0; }
+  nav { width: 156px; flex: none; border-right: 1px solid var(--line); padding: 12px 8px; display: flex; flex-direction: column; gap: 4px; background: #0d1226; }
+  nav button { text-align: left; border: 0; background: transparent; color: var(--muted); padding: 11px 12px; border-radius: 9px; cursor: pointer; font-size: 14px; font-weight: 600; }
+  nav button:hover { background: #141c36; color: var(--text); }
+  nav button.on { background: var(--accent); color: #fff; }
+  main { flex: 1; overflow: auto; padding: 16px 18px 40px; }
+  .pane { display: none; }
+  .pane.on { display: block; }
+  .cols { display: grid; gap: 14px; }
+  .cols.two { grid-template-columns: 1.35fr 1fr; align-items: start; }
+  .cols.form { grid-template-columns: 1fr 1fr; }
+  h2.sec { font-size: 15px; color: var(--muted); margin: 18px 0 10px; letter-spacing: 1px; }
+  h2.sec:first-child { margin-top: 0; }
+
+  .live-card { border: 1px solid var(--accent); background: #13224a; }
+  .live-card.closed { border-color: var(--line); background: var(--panel); }
+  .live-card .stem { font-size: 19px; font-weight: 700; line-height: 1.5; margin: 8px 0; }
+  .live-card .answers { color: var(--good); font-weight: 700; }
+  .prog-rows { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+  .prog-row { display: grid; grid-template-columns: 28px 1fr 66px; gap: 10px; align-items: center; font-size: 13px; }
+  .q-list { max-height: 46vh; overflow: auto; }
+  .q-item { display: grid; grid-template-columns: 1fr auto; gap: 10px; padding: 10px 0; border-bottom: 1px solid #1c2545; align-items: center; }
+  .q-item .stem { font-size: 14px; line-height: 1.5; }
+  .q-item .meta { font-size: 12px; color: var(--muted); margin-top: 4px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .q-item.done .stem { color: var(--muted); }
+  .opt-edit { display: grid; grid-template-columns: 46px 1fr 40px; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .tag-pick { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; font-size: 12px; }
+  .tag-pick.on { border-color: var(--good); background: #0f3327; color: #a7f0d2; }
+  .stu-tb td, .stu-tb th { font-size: 12.5px; padding: 6px 8px; }
+  .win-tb { margin-top: 10px; }
+  .audit { display: flex; gap: 12px; align-items: center; }
+  .audit .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--bad); }
+  .audit.ok .dot { background: var(--good); }
+  .big-num { font-size: 34px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .gate { position: fixed; inset: 0; background: var(--bg); z-index: 80; display: flex; align-items: center; justify-content: center; }
+  .gate .card { width: 360px; }
+  .toast { position: fixed; right: 20px; bottom: 20px; background: #1d2950; border: 1px solid var(--line); padding: 12px 16px; border-radius: 10px; z-index: 90; max-width: 380px; }
+  .toast.bad { background: #3a1220; border-color: #8a2b40; }
+</style>
+</head>
+<body>
+
+<!-- 登录 -->
+<div class="gate" id="vGate">
+  <div class="card">
+    <h3 style="margin-bottom:6px">导师端登录</h3>
+    <p class="muted small" style="margin-bottom:14px">
+      口令由部署时生成、或由已在用的管理员在「⑨ 设置 → 导师口令」里改过，<b>系统不会在这里显示当前口令</b>。<br>
+      忘记口令怎么办（任选其一）：<br>
+      ① 服务器上执行 <code>grep COACH_PASS deploy.env</code> 查初始口令（若没改过就是它）；<br>
+      ② 知道旧口令时，用接口重置：<code>POST /api/coach/pass</code>（需先登录）；<br>
+      ③ 都不行就联系部署人员按《部署手册》第六章重置。
+    </p>
+    <input class="input" id="passIn" type="password" placeholder="导师口令" autocomplete="current-password">
+    <button class="btn primary big" id="passGo" style="margin-top:12px">进入后台</button>
+    <div class="err" id="passErr"></div>
+  </div>
+</div>
+
+<div class="c-head">
+  <h1 id="title">导师后台</h1>
+  <div class="kv">
+    <div><b id="hStudents">0</b> 学员</div>
+    <div><b id="hOnline">0</b> 在线</div>
+    <div><b id="hRounds">0</b> 已推题</div>
+    <div><b id="hOpen">—</b> 开放中</div>
+  </div>
+  <span class="spacer"></span>
+  <span class="chip" id="lineTag">连接中</span>
+  <a class="btn sm" href="/board" target="_blank">打开大屏</a>
+  <a class="btn sm" href="/student" target="_blank">打开学员端</a>
+  <button class="btn sm" id="logout">退出</button>
+</div>
+
+<div class="c-body">
+  <nav id="nav">
+    <button data-p="console" class="on">① 推题控制台</button>
+    <button data-p="bank">② 题库</button>
+    <button data-p="media">③ 资料与课件</button>
+    <button data-p="lottery">④ 抽奖与抽签</button>
+    <button data-p="adjust">⑤ 加分与广播</button>
+    <button data-p="students">⑥ 学员分组</button>
+    <button data-p="final">⑦ 结算导出</button>
+    <button data-p="projects">⑧ 项目</button>
+    <button data-p="settings">⑨ 设置</button>
+  </nav>
+
+  <main>
+    <!-- ============ 控制台 ============ -->
+    <div class="pane on" id="p-console">
+      <div class="cols two">
+        <div>
+          <div class="card live-card" id="liveCard">
+            <div class="row"><span class="chip on" id="lTag">当前没有开放中的题</span>
+              <span class="spacer"></span><span class="muted small" id="lLeft"></span></div>
+            <div class="stem" id="lStem">从右侧题库点「推送」，题目会立刻出现在学员手机和大屏上。</div>
+            <div class="small muted" id="lAnswers"></div>
+            <div class="prog-rows" id="lProg"></div>
+            <div class="row" style="margin-top:14px">
+              <button class="btn warn" id="btnClose">提前收题并揭晓</button>
+              <button class="btn primary" id="btnNext">推送下一题</button>
+              <button class="btn gold" id="btnBuzz">抢答下一题</button>
+              <button class="btn hide" id="btnBuzzFinish">选定抢答者</button>
+              <span class="spacer"></span>
+              <span class="chip" id="lAnswered">0 人作答</span>
+            </div>
+            <div class="small muted" id="buzzLine" style="margin-top:10px"></div>
+          </div>
+
+          <h2 class="sec">大屏展示控制</h2>
+          <div class="row">
+            <span class="muted small">排名公布</span>
+            <select class="input" id="rankPick" style="width:auto;min-width:210px">
+              <option value="always">实时公布总榜</option>
+              <option value="reveal">不公布总榜，只公布每题拿分</option>
+              <option value="hidden">完全不公布排名</option>
+            </select>
+            <button class="btn sm primary" id="btnRank">应用</button>
+            <span class="chip" id="rankNow">—</span>
+          </div>
+          <div class="row" style="margin-top:10px">
+            <span class="muted small">入场二维码</span>
+            <button class="btn sm good" id="btnQrOn">大屏显示签到码</button>
+            <button class="btn sm" id="btnQrOff">收起签到码</button>
+            <label class="row small muted" style="margin-left:6px">
+              <input type="checkbox" id="qrWithCode"> 二维码内含入场码（扫码免手输）
+            </label>
+            <span class="chip" id="qrNow">—</span>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <span class="muted small">对外地址</span>
+            <input class="input" id="publicUrl" placeholder="留空则按当前访问地址推断；NAT/内网部署建议手填，如 http://192.0.2.10" style="flex:1;min-width:260px">
+            <button class="btn sm" id="btnPublicUrl">保存</button>
+          </div>
+          <div class="small muted" id="qrPreview" style="margin-top:8px"></div>
+          <!-- 后台内嵌预览：没接投影时，讲师用手机扫自己的电脑屏幕就能先登录测试 -->
+          <div class="row" id="qrPreviewBox" style="align-items:flex-start;margin-top:10px">
+            <canvas id="coachQr" width="180" height="180" style="background:#fff;border-radius:10px;padding:6px;width:150px;height:150px"></canvas>
+            <div class="small muted" style="line-height:1.9">
+              上方是<b>实时预览</b>（内容与大屏一致）。<br>
+              点「大屏显示签到码」后，二维码出现在<b>大屏页面</b>上，<br>
+              你眼前的后台不会全屏切换——这是很多人第一次找不到码的原因。
+            </div>
+          </div>
+          <p class="small muted" style="margin-top:6px">
+            选「不公布」时，服务端直接不下发榜单数据（不是前端隐藏），大屏和学员端都拿不到名次；结课结算视图不受影响，照常公布。
+          </p>
+
+          <h2 class="sec">广播到学员端与大屏</h2>
+          <div class="row">
+            <input class="input" id="annIn" placeholder="例如：还剩 5 分钟，最后一题加分翻倍" style="flex:1;min-width:240px">
+            <button class="btn primary" id="btnAnn">发送</button>
+          </div>
+          <div class="row" style="margin-top:8px" id="annHist"></div>
+
+          <h2 class="sec">投屏控制</h2>
+          <div class="row">
+            <button class="btn" id="btnFinal">大屏切「结课结算」视图</button>
+            <button class="btn" id="btnLive">大屏切回「实况」</button>
+            <span class="muted small">结课时点第一个，大屏立刻出领奖台 + 双榜</span>
+          </div>
+        </div>
+
+        <div>
+          <div class="card">
+            <h3>此刻排名<span class="sub">实时</span></h3>
+            <div id="cGroups"></div>
+            <div style="height:10px"></div>
+            <div id="cPersonal"></div>
+          </div>
+          <div class="card" style="margin-top:14px">
+            <h3>最近事件<span class="sub">导师动作留痕</span></h3>
+            <div id="cEvents" class="small muted" style="line-height:1.9">—</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 题库 ============ -->
+    <div class="pane" id="p-bank">
+      <div class="cols two">
+        <div class="card">
+          <h3>题目列表<span class="sub" id="qCount">—</span></h3>
+          <div class="row" style="margin-bottom:10px">
+            <input class="input" id="qSearch" placeholder="搜索题干 / 标签" style="flex:1;min-width:180px">
+            <button class="btn sm" id="btnNewQ">新建题目</button>
+          </div>
+          <div class="q-list" id="qList"></div>
+        </div>
+        <div>
+          <div class="card" id="qFormCard">
+            <h3 id="qFormTitle">新建题目</h3>
+            <div class="field"><label>题干</label>
+              <textarea class="input" id="qStem" style="min-height:70px" placeholder="问题写清楚，避免双重否定"></textarea></div>
+            <div class="field"><label>题型</label>
+              <select class="input" id="qType"><option value="single">单选</option><option value="multi">多选</option><option value="bool">判断</option></select></div>
+            <div class="field"><label>选项（点选标记正确答案，多选题可标多个）</label>
+              <div id="qOpts"></div>
+              <button class="btn sm" id="btnAddOpt">加一个选项</button></div>
+            <div class="field"><label>解析（收题后大屏与学员端都会显示）</label>
+              <textarea class="input" id="qAnalysis" style="min-height:60px"></textarea></div>
+            <div class="cols form">
+              <div class="field"><label>标签</label><input class="input" id="qTag" placeholder="如 场景 / 安全"></div>
+              <div class="field"><label>本题时限（秒，留空用全局）</label><input class="input" id="qOpen" inputmode="numeric" placeholder="如 30"></div>
+            </div>
+            <div class="row">
+              <button class="btn primary" id="btnSaveQ">保存</button>
+              <button class="btn" id="btnCancelQ">清空</button>
+              <button class="btn bad hide" id="btnDelQ">删除本题</button>
+            </div>
+            <div class="err" id="qErr"></div>
+          </div>
+
+          <div class="card" style="margin-top:14px">
+            <h3>文本批量导入<span class="sub">空行分题；选项用 A. 开头；答案写「答案：AB」</span></h3>
+            <textarea class="input" id="impText" placeholder="以下哪项属于培训三端之一？&#10;A. 学员端&#10;B. 厨房端&#10;答案：A&#10;解析：三端是学员/导师/大屏&#10;标签：认知&#10;&#10;第二题……&#10;A. …&#10;B. …&#10;答案：B"></textarea>
+            <button class="btn primary" id="btnImport" style="margin-top:10px">导入</button>
+            <div class="small muted" id="impResult" style="margin-top:8px"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 抽奖与抽签 ============ -->
+    <div class="pane" id="p-lottery">
+      <div class="cols two">
+        <div class="card">
+          <h3>发起抽签分组<span class="sub">学员端会出现抽签按钮</span></h3>
+          <div class="cols form">
+            <div class="field"><label>分成几组</label><input class="input" id="drawCount" value="4" inputmode="numeric"></div>
+            <div class="field"><label>参与范围</label>
+              <select class="input" id="drawPool"><option value="online">仅当前在线学员</option><option value="all">全部学员</option></select></div>
+          </div>
+          <div class="row">
+            <button class="btn primary" id="btnDrawStart">开始抽签</button>
+            <button class="btn good" id="btnDrawClose">收签并确定分组</button>
+            <button class="btn" id="btnDrawCancel">取消本轮</button>
+          </div>
+          <div class="err" id="drawErr"></div>
+          <div id="drawState" class="small" style="margin-top:12px;line-height:1.9">—</div>
+          <p class="small muted" style="margin-top:10px;line-height:1.9">
+            均衡规则：13 人分 4 组 → <b>4 / 3 / 3 / 3</b>，余数优先摊给前几组。<br>
+            签池由服务端预先按这个人数分配并整体打乱，学员按点击顺序领签——<b>先点不会拿到更好的组</b>，
+            组别归属在打乱时已随机定死。没点的学员在「收签」时自动补齐，不会有人被漏下。
+          </p>
+        </div>
+        <div class="card">
+          <h3>各组实时进度</h3>
+          <div id="drawCols" class="small">—</div>
+        </div>
+      </div>
+      <div class="cols two">
+        <div class="card">
+          <h3>发起抽奖<span class="sub" id="poolInfo">—</span></h3>
+          <div class="cols form">
+            <div class="field"><label>奖项名称</label><input class="input" id="ltPrize" value="幸运奖"></div>
+            <div class="field"><label>中奖人数</label><input class="input" id="ltCount" value="1" inputmode="numeric"></div>
+          </div>
+          <div class="field"><label>抽奖池</label>
+            <select class="input" id="ltPool"><option value="all">全部学员</option><option value="online">仅当前在线</option></select></div>
+          <div class="row">
+            <button class="btn gold" id="btnLtStart">开始滚动（大屏全屏）</button>
+            <button class="btn primary" id="btnLtDraw" disabled>开奖</button>
+            <button class="btn" id="btnLtClose">结束全屏</button>
+          </div>
+          <div class="err" id="ltErr"></div>
+          <p class="small muted" style="line-height:1.9;margin-top:12px">
+            规则：<b id="excludeTip">已中奖者自动退出后续抽奖</b>。可在「设置」里改为允许重复中奖。
+            中奖默认不加分；如需把中奖计入积极度，在设置里填「中奖加分」。
+          </p>
+        </div>
+        <div class="card">
+          <h3>中奖记录<span class="sub" id="winCount">—</span></h3>
+          <table class="win-tb"><thead><tr><th>时间</th><th>姓名</th><th>小组</th><th>奖项</th></tr></thead>
+            <tbody id="winBody"></tbody></table>
+          <div class="row" style="margin-top:12px">
+            <button class="btn sm" id="btnResetWinners">清空中奖记录（恢复全员可抽）</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 加分与广播 ============ -->
+    <div class="pane" id="p-adjust">
+      <div class="cols two">
+        <div class="card">
+          <h3>手动加分 / 扣分<span class="sub">对应「其他选项的加分」：提问、上台、演示、纪律等</span></h3>
+          <div class="field"><label>对象</label>
+            <select class="input" id="adjTarget"></select></div>
+          <div class="cols form">
+            <div class="field"><label>分值（可为负）</label><input class="input" id="adjDelta" value="10" inputmode="numeric"></div>
+            <div class="field"><label>原因</label><input class="input" id="adjReason" placeholder="如 主动提问"></div>
+          </div>
+          <div class="row" style="margin-bottom:12px">
+            <button class="btn sm" data-quick="5">+5</button>
+            <button class="btn sm" data-quick="10">+10</button>
+            <button class="btn sm" data-quick="20">+20</button>
+            <button class="btn sm" data-quick="50">+50</button>
+            <button class="btn sm" data-quick="-10">-10</button>
+            <span class="muted small">点完再按「提交加分」</span>
+          </div>
+          <button class="btn primary" id="btnAdjust">提交加分</button>
+          <div class="err" id="adjErr"></div>
+        </div>
+        <div class="card">
+          <h3>加分流水</h3>
+          <div id="adjHist" class="small" style="line-height:2;max-height:52vh;overflow:auto">—</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 学员分组 ============ -->
+    <div class="pane" id="p-students">
+      <div class="card">
+        <h3>学员名单<span class="sub" id="stuCount">—</span></h3>
+        <div class="row" style="margin-bottom:10px">
+          <input class="input" id="stuSearch" placeholder="搜索姓名 / 尾号 / 小组" style="flex:1;min-width:200px">
+          <button class="btn sm" id="btnPurgeVirtual">清除排练虚拟学员</button>
+          <span class="spacer"></span>
+          <span class="muted small">手机尾号仅导师端可见</span>
+        </div>
+        <div style="overflow:auto"><table class="stu-tb">
+          <thead><tr><th>排名</th><th>姓名</th><th>尾号</th><th>小组</th><th class="num">总分</th><th class="num">答题</th>
+            <th class="num">答对</th><th class="num">正确率</th><th class="num">速度</th><th class="num">最高连胜</th>
+            <th class="num">中奖</th><th class="num">互动</th><th>状态</th><th>操作</th></tr></thead>
+          <tbody id="stuBody"></tbody></table></div>
+      </div>
+      <div class="card" style="margin-top:14px">
+        <h3>小组汇总</h3>
+        <table class="stu-tb"><thead><tr><th>名次</th><th>小组</th><th class="num">人数</th><th class="num">总分</th>
+          <th class="num">人均</th><th class="num">参与率</th><th class="num">正确率</th><th class="num">中奖</th><th class="num">互动</th></tr></thead>
+          <tbody id="grpBody"></tbody></table>
+      </div>
+    </div>
+
+    <!-- ============ 结算 ============ -->
+    <div class="pane" id="p-final">
+      <div class="cols two">
+        <div>
+          <div class="card">
+            <h3>结课结算<span class="sub">按当前明细实时汇总</span></h3>
+            <div class="audit" id="auditBox"><span class="dot"></span><span>未检测</span></div>
+            <div class="row" style="margin-top:14px">
+              <button class="btn primary" id="btnFinal2">生成结算报告</button>
+              <a class="btn" id="btnCsv" href="/api/coach/export.csv" download="结课排名.csv">下载 CSV（个人+小组）</a>
+              <a class="btn" href="/api/coach/export.csv?sort=engagement" download="互动指数排名.csv">按互动指数导出</a>
+            </div>
+            <p class="small muted" style="line-height:1.9;margin-top:12px">
+              对平自检会核对三件事：每题明细「基础分+速度分=总分」、排行榜总分=明细之和、小组总分=成员总分之和。
+              绿灯才建议对外宣布名次。
+            </p>
+          </div>
+          <div class="card" style="margin-top:14px">
+            <h3>危险区</h3>
+            <div class="row">
+              <input class="input" id="resetConfirm" placeholder="输入 RESET 确认" style="width:170px">
+              <button class="btn bad" id="btnReset">重置本场互动数据</button>
+            </div>
+            <div class="row" style="gap:14px">
+              <label class="row small muted"><input type="checkbox" id="resetStudents"> 连学员名单一起清空</label>
+              <label class="row small muted"><input type="checkbox" id="resetQuestions"> 连题库清空</label>
+              <label class="row small muted"><input type="checkbox" id="resetFiles"> 连资料记录清空</label>
+              <label class="row small muted"><input type="checkbox" id="resetCourseware"> 连课件清空</label>
+            </div>
+            <p class="small muted" style="margin-top:8px">重置会删除全部作答、加分、抢答记录、抽签、抽奖、轮次。
+              磁盘上已上传的文件不会删（只清记录，文件在项目目录里保留）。此操作不可撤销。</p>
+          </div>
+        </div>
+        <div class="card">
+          <h3>结算报告预览</h3>
+          <div id="finalBox" class="small muted">点左侧「生成结算报告」</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 资料与课件 ============ -->
+    <div class="pane" id="p-media">
+      <div class="cols two">
+        <div class="card">
+          <h3>资料推送<span class="sub">上传后点推送，学员端与大屏会立刻收到</span></h3>
+          <div class="row">
+            <input type="file" id="fileIn" class="input" style="padding:8px">
+            <button class="btn primary" id="btnUpload">上传</button>
+          </div>
+          <div class="small muted" id="upResult" style="margin-top:8px"></div>
+          <h3 style="margin-top:16px">外部链接<span class="sub">把网址当资料推给学员，点开即跳转</span></h3>
+          <div class="field"><label>标题</label><input class="input" id="linkName" placeholder="如：课后练习与报名表"></div>
+          <div class="field"><label>链接地址<span class="sub">只允许 http / https；推送后不会带上本站入场码</span></label>
+            <input class="input" id="linkUrl" placeholder="https://…"></div>
+          <div class="field"><label>备注（可选）</label><input class="input" id="linkNote" placeholder="如 第 3 章课后作业"></div>
+          <div class="row">
+            <button class="btn" id="btnAddLink">仅添加（待推送）</button>
+            <button class="btn primary" id="btnAddLinkPush">添加并立即推送</button>
+            <span class="muted small" id="linkErr"></span>
+          </div>
+          <div style="margin-top:14px;max-height:40vh;overflow:auto">
+            <table class="stu-tb"><thead><tr><th>资料</th><th class="num">大小</th><th>状态</th><th>操作</th></tr></thead>
+              <tbody id="fileBody"></tbody></table>
+          </div>
+          <p class="small muted" style="margin-top:10px;line-height:1.9">
+            支持 pdf / 图片 / office / 压缩包 / html 等，单文件上限 <b>30MB</b>。<br>
+            删除不会真删磁盘文件，会挪到项目目录下的 <code>.removed</code> 里，误删可恢复；外部链接删除只移除记录。
+          </p>
+        </div>
+
+        <div>
+          <div class="card">
+            <h3>课件<span class="sub">HTML 页面按顺序播放，学员端与大屏同步翻页</span></h3>
+            <div class="row">
+              <select class="input" id="deckSel" style="flex:1;min-width:150px"></select>
+              <button class="btn sm" id="btnNewDeck">新建课件</button>
+            </div>
+            <div class="row" style="margin-top:8px">
+              <input class="input" id="deckRename" placeholder="课件名称" style="flex:1;min-width:140px">
+              <button class="btn sm" id="btnDeckRename">改名</button>
+              <button class="btn sm bad" id="btnDeckDelete">删除课件</button>
+            </div>
+            <div id="pageList" style="margin-top:12px;max-height:34vh;overflow:auto"></div>
+            <div class="row" style="margin-top:12px">
+              <button class="btn primary" id="btnPushDeck">推送第 1 页（大屏与学员端立刻切过去）</button>
+              <button class="btn" id="btnDeckClose">退出课件</button>
+            </div>
+          </div>
+
+          <div class="card" style="margin-top:14px">
+            <h3>添加一页</h3>
+            <div class="field"><label>来源</label>
+              <select class="input" id="pgKind">
+                <option value="html">粘贴 HTML 代码</option>
+                <option value="file">用刚上传的 HTML 文件</option>
+                <option value="url">外部网址</option>
+              </select></div>
+            <div class="field"><label>页标题（大屏页码旁显示）</label><input class="input" id="pgTitle" placeholder="如：三重一大流程图"></div>
+            <div class="field" id="pgHtmlWrap"><label>HTML 源码<span class="sub">单页上限 4MB；建议用把样式脚本都打包进去的单文件 HTML</span></label>
+              <textarea class="input" id="pgHtml" style="min-height:120px" placeholder="&lt;!DOCTYPE html&gt;&#10;&lt;html&gt;...&lt;/html&gt;"></textarea></div>
+            <div class="field hide" id="pgFileWrap"><label>选择已上传的 HTML 文件</label>
+              <select class="input" id="pgFile"></select></div>
+            <div class="field hide" id="pgUrlWrap"><label>网址</label>
+              <input class="input" id="pgUrl" placeholder="https://…（对方禁止内嵌时，学员端会出现「新窗口打开」兜底）"></div>
+            <div class="row">
+              <button class="btn primary" id="btnAddPage">加入这一页</button>
+              <span class="muted small" id="pgErr"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 项目 ============ -->
+    <div class="pane" id="p-projects">
+      <div class="cols two">
+        <div>
+          <div class="card">
+            <h3>当前项目<span class="sub">一个项目一套独立数据：题库、学员、成绩、资料、课件互不影响</span></h3>
+            <div class="big-num" id="curProjName" style="font-size:26px">—</div>
+            <div class="row" style="margin-top:8px" id="curProjStat"></div>
+            <div class="row" style="margin-top:12px">
+              <a class="btn" href="/api/coach/projects/export" download>导出项目数据库（备份）</a>
+              <span class="muted small">下载的是一个 .db 文件，含该项目全部数据，可另存归档</span>
+            </div>
+          </div>
+          <div class="card" style="margin-top:14px">
+            <h3>新建项目<span class="sub">新项目里不会有任何以前的题目与学员</span></h3>
+            <div class="field"><label>项目名称</label><input class="input" id="pjName" placeholder="如：2026-Q4 河西城投 AI 培训"></div>
+            <label class="row small" style="margin-bottom:10px">
+              <input type="checkbox" id="pjSeed"> 带上 10 道示例题（不勾就是空题库，自己导入）
+            </label>
+            <button class="btn primary" id="btnNewProj">创建并切换过去</button>
+            <div class="err" id="pjErr"></div>
+            <p class="small muted" style="margin-top:10px;line-height:1.9">
+              新项目会<b>继承当前项目的入场码、导师口令、分组与计分参数</b>（不继承题目、学员、成绩、资料），
+              避免在公网上凭空出现一个默认弱口令的后台。
+            </p>
+          </div>
+        </div>
+        <div class="card">
+          <h3>项目列表<span class="sub">切换后大屏与学员端会自动刷新到新项目</span></h3>
+          <div id="projList"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ 设置 ============ -->
+    <div class="pane" id="p-settings">
+      <div class="cols two">
+        <div class="card">
+          <h3>场次与门槛</h3>
+          <div class="field"><label>大屏/学员端标题</label><input class="input" id="sTitle"></div>
+          <div class="field"><label>入场码（4-8 位数字，清空=不校验）</label><input class="input" id="sCode" inputmode="numeric"></div>
+          <div class="field"><label>分组名称（英文逗号分隔，学员登录时可选项）</label><textarea class="input" id="sGroups" style="min-height:56px"></textarea></div>
+          <div class="field"><label>在线判定窗口（秒）</label><input class="input" id="sOnlineWin" inputmode="numeric"></div>
+          <h3 style="margin-top:18px">计分参数</h3>
+          <div class="cols form">
+            <div class="field"><label>答对基础分</label><input class="input" id="sBase" inputmode="numeric"></div>
+            <div class="field"><label>速度加分上限</label><input class="input" id="sSpeed" inputmode="numeric"></div>
+            <div class="field"><label>每连胜加成（0.1=+10%）</label><input class="input" id="sStep" inputmode="decimal"></div>
+            <div class="field"><label>连胜加成封顶档数</label><input class="input" id="sCap" inputmode="numeric"></div>
+            <div class="field"><label>默认答题时长（秒）</label><input class="input" id="sOpen" inputmode="numeric"></div>
+            <div class="field"><label>多选漏选</label>
+              <select class="input" id="sMulti"><option value="strict">不得分</option><option value="half">给半分</option></select></div>
+            <div class="field"><label>中奖额外加分</label><input class="input" id="sLtPts" inputmode="numeric"></div>
+            <div class="field"><label>中奖者剔除</label>
+              <select class="input" id="sExclude"><option value="1">剔除（每人最多中一次）</option><option value="0">允许重复中奖</option></select></div>
+          </div>
+          <button class="btn primary" id="btnSaveSettings">保存设置</button>
+          <div class="err" id="sErr"></div>
+        </div>
+        <div>
+          <div class="card">
+            <h3>软件名称<span class="sub">改了以后四个页面的标题与品牌位同步</span></h3>
+            <div class="row"><input class="input" id="sAppName" style="flex:1;min-width:180px"><button class="btn primary" id="btnAppName">保存</button></div>
+            <p class="small muted" style="margin-top:8px">这是整个系统的名字（跨项目共用）；左边那个「大屏/学员端标题」是<b>本项目的场次标题</b>，两个层级不同。</p>
+          </div>
+
+          <div class="card" style="margin-top:14px">
+            <h3>抢答与抽签默认值</h3>
+            <div class="cols form">
+              <div class="field"><label>抢答窗口（秒）</label><input class="input" id="sBuzzOpen" inputmode="numeric"></div>
+              <div class="field"><label>抢到答对奖励</label><input class="input" id="sBuzzBonus" inputmode="numeric"></div>
+              <div class="field"><label>有效反应下限（毫秒）</label><input class="input" id="sBuzzMin" inputmode="numeric"></div>
+              <div class="field"><label>抽签默认组数</label><input class="input" id="sDrawCount" inputmode="numeric"></div>
+            </div>
+            <p class="small muted" style="line-height:1.9">
+              「有效反应下限」是公平性护栏：反应快于该值判为无效（脚本或提前点击），默认 120ms 已低于人类极限。
+              抢答排名用学员本机测出的「看到 → 点下去」耗时，与网速无关。
+            </p>
+          </div>
+
+          <div class="card" style="margin-top:14px">
+            <h3>翻页笔按键<span class="sub">在遥控器页 /remote 生效，也可用键盘直接演示</span></h3>
+            <div id="remoteMap" style="font-size:13px"></div>
+            <p class="small muted" style="margin-top:8px;line-height:1.9">
+              常见翻页笔只发 <code>PageDown / PageUp / ← → / Space / Enter / Esc</code>。
+              <b>下一页</b>在没有课件时等于「推送下一题」；<b>Enter</b> 按当前情境选最合适的动作（抢答中→选定，作答中→收题，空闲→推下一题）。
+            </p>
+          </div>
+
+          <div class="card" style="margin-top:14px">
+            <h3>排练模式<span class="sub">一个人先把大屏跑顺</span></h3>
+            <p class="small muted" style="line-height:1.9">造 N 个虚拟学员并替已收的题作答，用于验证大屏动效、排名与导出。虚拟学员带标记，可一键清除，不会污染真实学员成绩。</p>
+            <div class="row" style="margin-top:10px">
+              <input class="input" id="rhN" value="12" inputmode="numeric" style="width:90px">
+              <input class="input" id="rhRatio" value="0.7" inputmode="decimal" style="width:90px" title="答对率">
+              <button class="btn" id="btnRehearse">造虚拟学员</button>
+              <button class="btn bad" id="btnPurge2">清除虚拟学员</button>
+            </div>
+            <div class="small muted" id="rhResult" style="margin-top:8px"></div>
+          </div>
+          <div class="card" style="margin-top:14px">
+            <h3>导师口令</h3>
+            <div class="field"><label>原口令</label><input class="input" id="pOld" type="password"></div>
+            <div class="field"><label>新口令（至少 4 位）</label><input class="input" id="pNew" type="password"></div>
+            <button class="btn primary" id="btnPass">修改口令</button>
+            <div class="err" id="pErr"></div>
+          </div>
+          <div class="card" style="margin-top:14px">
+            <h3>分享链接</h3>
+            <div class="row"><input class="input" id="shareUrl" readonly></div>
+            <div class="row" style="margin-top:8px">
+              <button class="btn sm" id="copyStudent">复制学员端</button>
+              <button class="btn sm" id="copyBoard">复制大屏（带入场码）</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- 通用输入弹层（替代 prompt：能自动聚焦、能回车提交、也能被自动化测到） -->
+<div class="mask hide" id="askMask">
+  <div class="dialog">
+    <h3 id="askTitle">请输入</h3>
+    <input class="input" id="askInput" autocomplete="off">
+    <div class="row" style="margin-top:14px;justify-content:flex-end">
+      <button class="btn" id="askCancel">取消</button>
+      <button class="btn primary" id="askOk">确定</button>
+    </div>
+  </div>
+</div>
+
+<script src="/assets/rt.js"></script>
+<script src="/assets/qr-vendor.js"></script>
+<script src="/assets/qr.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const show = (el, on) => el.classList.toggle('hide', !on);
+  let CS = null, editingQ = null, lotteryId = null, evtBuf = [], timerTick = null;
+
+  /** 轻量输入弹层：返回 Promise<string|null>，取消给 null */
+  function askText(title, initial) {
+    return new Promise((resolve) => {
+      $('askTitle').textContent = title;
+      $('askInput').value = initial || '';
+      show($('askMask'), true);
+      $('askInput').focus();
+      $('askInput').select();
+      const done = (val) => {
+        show($('askMask'), false);
+        $('askOk').onclick = $('askCancel').onclick = null;
+        $('askInput').onkeydown = null;
+        resolve(val);
+      };
+      $('askOk').onclick = () => done($('askInput').value.trim() || null);
+      $('askCancel').onclick = () => done(null);
+      $('askInput').onkeydown = (e) => {
+        if (e.key === 'Enter') done($('askInput').value.trim() || null);
+        if (e.key === 'Escape') done(null);
+      };
+    });
+  }
+
+  function toast(msg, bad) {
+    const el = document.createElement('div');
+    el.className = 'toast up' + (bad ? ' bad' : '');
+    el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 3000);
+  }
+  async function act(fn, okMsg) {
+    try {
+      const r = await fn();
+      if (r.status !== 200) { toast((r.json && r.json.error) || `失败 HTTP ${r.status}`, true); return r; }
+      if (okMsg) toast(okMsg);
+      await load(true);
+      return r;
+    } catch (e) { toast('请求异常：' + e.message, true); return { status: 0 }; }
+  }
+
+  /* ---------- 数据加载 ---------- */
+  let loading = null;
+  async function load(force) {
+    if (loading) return loading;
+    loading = (async () => {
+      const r = await RT.getJSON('/api/coach/state');
+      loading = null;
+      if (r.status === 401) { show($('vGate'), true); return; }
+      if (r.status !== 200) { toast((r.json && r.json.error) || `HTTP ${r.status}`, true); return; }
+      CS = r.json;
+      paintAll();
+    })();
+    return loading;
+  }
+
+  function paintAll() {
+    paintHead(); paintConsole(); paintBank(); paintLottery(); paintDraw(); paintMedia(); paintProjects();
+    paintAdjust(); paintStudents(); paintSettings();
+    if ($('finalBox').dataset.loaded === '1') genFinal(true);
+  }
+
+  function paintHead() {
+    $('title').textContent = CS.public_settings.title + ' · 导师后台';
+    document.title = '导师后台 · ' + CS.public_settings.title;
+    $('hStudents').textContent = CS.session.students;
+    $('hOnline').textContent = CS.session.online;
+    $('hRounds').textContent = CS.session.total;
+    $('hOpen').textContent = CS.live_round ? `第 ${CS.live_round.seq} 题` : '无';
+  }
+
+  /* ---------- 控制台 ---------- */
+  function paintConsole() {
+    const live = CS.live_round;
+    const card = $('liveCard');
+    $('btnBuzzFinish').classList.toggle('hide', !(live && live.mode === 'buzz' && live.phase === 'buzz'));
+    $('rankPick').value = CS.public_settings.rank_mode || 'always';
+    const rankText = { always: '实时公布中', reveal: '只公布每题拿分', hidden: '暂不公布' };
+    $('rankNow').textContent = rankText[CS.public_settings.rank_mode] || '实时公布中';
+    $('rankNow').className = 'chip' + (CS.public_settings.rank_mode === 'always' ? ' good' : '');
+    const qr = CS.qr || {};
+    $('qrWithCode').checked = qr.with_code !== false;
+    $('publicUrl').value = (CS.settings_all && CS.settings_all.public_url) || '';
+    $('qrNow').textContent = qr.show ? '大屏正在显示签到码' : '签到码未显示';
+    $('qrNow').className = 'chip' + (qr.show ? ' good' : '');
+    $('qrPreview').innerHTML = qr.show
+      ? `学员扫这个地址：<b>${RT.esc(qr.url)}</b>` + (qr.with_code ? '（已含入场码）' : `（需手输入场码 ${RT.esc(qr.code || '未设置')}）`)
+      : `当前对外推断地址：<b>${RT.esc(qr.url || '—')}</b>；如果这台机器在 NAT 或内网后面，请在上面手填学员真能打开的地址。`;
+    // 后台预览图：画不出来也不影响功能，收起这块即可
+    const box = $('qrPreviewBox');
+    let drew = false;
+    try { drew = !!(window.QR && qr.url && QR.render($('coachQr'), qr.url, { ecLevel: 'M', scale: 4 })); }
+    catch (e) { drew = false; }
+    if (box) box.classList.toggle('hide', !drew);
+    if (!live) {
+      card.classList.add('closed');
+      $('lTag').textContent = '当前没有开放中的题';
+      $('lTag').className = 'chip';
+      $('lStem').textContent = '从右侧题库点「推送」，题目会立刻出现在学员手机和大屏上；想玩抢答就点「抢答下一题」。';
+      $('lAnswers').textContent = '';
+      $('lProg').innerHTML = '';
+      $('lLeft').textContent = '';
+      $('lAnswered').textContent = '0 人作答';
+      $('buzzLine').textContent = '';
+      $('btnClose').disabled = true;
+    } else {
+      card.classList.remove('closed');
+      const q = CS.questions.find((x) => x.id === live.question_id) || {};
+      const buzz = live.mode === 'buzz';
+      $('lTag').textContent = `第 ${live.seq} 题 · ${buzz ? '抢答' + (live.phase === 'buzz' ? '中' : '·已选定') : (live.type === 'multi' ? '多选' : live.type === 'bool' ? '判断' : '单选')}`;
+      $('lTag').className = 'chip' + (buzz ? ' gold' : ' on');
+      $('lStem').textContent = live.stem;
+      $('lAnswers').innerHTML = buzz
+        ? `正确答案：<span class="answers">${(q.answers || []).join('')}</span>　抢答窗口 ${Math.round(live.open_ms / 1000)} 秒　抢到答对 +${CS.settings_all.buzz_bonus}`
+        : `正确答案：<span class="answers">${(q.answers || []).join('')}</span>　时限 ${Math.round(live.open_ms / 1000)} 秒　分值 ${live.base_score} + 速度 ${live.speed_bonus}`;
+      $('btnClose').disabled = false;
+      if (buzz) {
+        // 抢答明细（含被判无效的记录）只在导师端的 rounds 里下发，live_round 只带汇总
+        const row = (CS.rounds || []).find((x) => Number(x.id) === Number(live.round_id));
+        paintBuzzPanel({ buzz: (row && row.buzz) || [], deadline_ms: live.deadline_ms, phase: live.phase });
+      } else if (CS.progress) paintProg(CS.progress, q);
+    }
+    $('cGroups').innerHTML = miniGroups(CS.board.groups);
+    $('cPersonal').innerHTML = miniPersonal(CS.board.individuals.slice(0, 10), CS.session);
+    $('cEvents').innerHTML = evtBuf.slice(0, 10).map((e) => `<div>${RT.clock(e.ms)} ${e.text}</div>`).join('') || '—';
+    $('annHist').innerHTML = (CS.announcements || []).slice(0, 4).map((a) => `<span class="chip">${RT.esc(a.text.slice(0, 18))}</span>`).join('');
+  }
+  function paintBuzzPanel(live) {
+    const rows = live.buzz || [];
+    const valid = rows.filter((r) => r.valid);
+    $('lAnswered').textContent = `${valid.length} 人抢答 · ${rows.length - valid.length} 人无效`;
+    const winner = valid[0];
+    $('buzzLine').innerHTML = live.phase === 'answer'
+      ? (winner ? `已选定：<b>${RT.esc(winner.name)}</b>（${winner.reaction_ms}ms）正在作答，其他人只看得见结果`
+        : '无人有效抢答，本题作废或重开')
+      : (valid.length
+        ? `当前最快：<b>${RT.esc(winner.name)}</b> ${winner.reaction_ms}ms` +
+        (rows.length - valid.length ? `　<span style="color:var(--bad)">无效 ${rows.length - valid.length} 次（快于 ${CS.settings_all.buzz_min_ms}ms）</span>` : '')
+        : '还没有人抢答');
+    const total = Math.max(1, winner ? winner.reaction_ms : 1);
+    $('lProg').innerHTML = rows.slice(0, 10).map((r) => `<div class="prog-row">
+      <span class="chip${r.valid ? (r.place === 1 ? ' good' : '') : ' bad'}">${r.place || '—'}</span>
+      <span class="bar"><i style="width:${r.valid ? Math.max(6, Math.round(total / Math.max(1, r.reaction_ms) * 100)) : 4}%;background:${r.valid ? (r.place === 1 ? 'var(--gold)' : 'var(--accent)') : 'var(--bad)'}"></i></span>
+      <span class="mono muted">${RT.esc(r.name)} ${r.reaction_ms}ms</span></div>`).join('');
+  }
+  function paintProg(prog, q) {
+    $('lAnswered').textContent = `${prog.answered} 人作答 · 答对 ${prog.correct ?? '—'}`;
+    const total = Math.max(1, prog.answered);
+    const opts = q.options || [];
+    $('lProg').innerHTML = opts.map((o) => {
+      const n = (prog.distribution || {})[o.key] || 0;
+      const right = (q.answers || []).includes(o.key);
+      return `<div class="prog-row"><span class="chip${right ? ' good' : ''}">${RT.esc(o.key)}</span>
+        <span class="bar"><i style="width:${Math.round(n / total * 100)}%;${right ? 'background:var(--good)' : ''}"></i></span>
+        <span class="mono muted">${n} 人 / ${Math.round(n / total * 100)}%</span></div>`;
+    }).join('') + `<div class="small muted" style="margin-top:6px">平均响应 ${prog.avg_latency_ms ? (prog.avg_latency_ms / 1000).toFixed(1) + ' 秒' : '—'} · 在场 ${CS.session.students} 人</div>`;
+  }
+  function miniGroups(rows) {
+    if (!rows || !rows.length) return '<div class="muted small">还没有小组数据（学员登录后自动成组）</div>';
+    const max = Math.max(1, ...rows.map((r) => r.total));
+    return rows.map((g) => `<div style="margin-bottom:9px">
+      <div class="row" style="font-size:13px"><b>${RT.esc(g.group_name)}</b><span class="spacer"></span><span class="mono">${g.total} 分</span></div>
+      <div class="bar" style="margin-top:4px"><i style="width:${Math.round(g.total / max * 100)}%"></i></div></div>`).join('');
+  }
+  function miniPersonal(rows) {
+    if (!rows || !rows.length) return '<div class="muted small">还没有人答题</div>';
+    return rows.map((r, i) => `<div class="rank-row top${i + 1}">
+      <span class="no">${r.rank}</span><span class="who">${RT.esc(r.name)} <span class="muted small">${RT.esc(r.group_name || '')}</span></span>
+      <span class="pts">${r.total}</span></div>`).join('');
+  }
+  function tickLeft() {
+    if (!CS || !CS.live_round) return;
+    const left = Math.max(0, CS.live_round.deadline_ms - RT.now());
+    $('lLeft').textContent = `剩 ${(left / 1000).toFixed(1)} 秒`;
+    if (left === 0) load(true);
+  }
+
+  $('btnClose').onclick = () => act(() => RT.postJSON('/api/coach/close', {}), '已收题并揭晓');
+  $('btnBuzz').onclick = () => act(() => RT.postJSON('/api/coach/next', { mode: 'buzz' }), '抢答已推送');
+  $('btnBuzzFinish').onclick = () => act(() => RT.postJSON('/api/coach/buzz/finish', {}), '已选定抢答者');
+  $('btnRank').onclick = () => act(() => RT.postJSON('/api/coach/board-view', { rank_mode: $('rankPick').value }), '大屏已同步');
+  const setQr = (show) => act(() => RT.postJSON('/api/coach/qr', {
+    show, with_code: $('qrWithCode').checked,
+  }), show ? '大屏已显示签到码' : '签到码已收起');
+  $('btnQrOn').onclick = () => setQr(true);
+  $('btnQrOff').onclick = () => setQr(false);
+  $('qrWithCode').onchange = () => act(() => RT.postJSON('/api/coach/qr', {
+    show: !!(CS.qr && CS.qr.show), with_code: $('qrWithCode').checked,
+  }), '二维码内容已更新');
+  $('btnPublicUrl').onclick = () => act(() => RT.postJSON('/api/coach/qr', {
+    public_url: $('publicUrl').value.trim(),
+    with_code: $('qrWithCode').checked,
+  }), '对外地址已保存');
+  $('btnNext').onclick = async () => {
+    const r = await act(() => RT.postJSON('/api/coach/next', { open_ms: null }), '');
+    if (r.json && r.json.error) toast(r.json.error, true);
+  };
+  $('btnAnn').onclick = async () => {
+    const t = $('annIn').value.trim();
+    if (!t) return toast('广播内容不能为空', true);
+    await act(() => RT.postJSON('/api/coach/announce', { text: t }), '已广播');
+    $('annIn').value = '';
+  };
+  $('annIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('btnAnn').click(); });
+  $('btnFinal').onclick = () => act(() => RT.postJSON('/api/coach/screen', { mode: 'final' }), '大屏切到结课视图');
+  $('btnLive').onclick = () => act(() => RT.postJSON('/api/coach/screen', { mode: 'live' }), '大屏切回实况');
+
+  /* ---------- 题库 ---------- */
+  function paintBank() {
+    $('qCount').textContent = `${CS.questions.length} 题 · 已考 ${CS.rounds.filter((r) => r.status === 'closed').length} 轮`;
+    const kw = $('qSearch').value.trim();
+    const used = new Set(CS.rounds.map((r) => r.question_id));
+    const rows = CS.questions.filter((q) => !kw || (q.stem + q.tag).includes(kw));
+    $('qList').innerHTML = rows.map((q) => `<div class="q-item${used.has(q.id) ? ' done' : ''}">
+        <div><div class="stem">${RT.esc(q.stem)}</div>
+          <div class="meta"><span class="chip">${q.type === 'multi' ? '多选' : q.type === 'bool' ? '判断' : '单选'}</span>
+            <span class="chip good">答案 ${q.answers.join('')}</span>
+            ${q.tag ? `<span class="chip">${RT.esc(q.tag)}</span>` : ''}
+            ${used.has(q.id) ? '<span class="chip">已考过</span>' : ''}</div></div>
+        <div class="row">
+          <button class="btn sm primary" data-push="${q.id}">推送</button>
+          <button class="btn sm" data-edit="${q.id}">编辑</button>
+        </div></div>`).join('') || '<div class="muted small">题库为空，先新建或批量导入</div>';
+    [...$('qList').querySelectorAll('[data-push]')].forEach((b) => b.onclick = () =>
+      act(() => RT.postJSON('/api/coach/push', { question_id: Number(b.dataset.push) }), '已推送到学员端与大屏'));
+    [...$('qList').querySelectorAll('[data-edit]')].forEach((b) => b.onclick = () => openEditor(Number(b.dataset.edit)));
+  }
+  function openEditor(id) {
+    const q = id ? CS.questions.find((x) => x.id === id) : null;
+    editingQ = q ? { ...q } : null;
+    $('qFormTitle').textContent = q ? `编辑题目 #${q.id}` : '新建题目';
+    $('qStem').value = q ? q.stem : '';
+    $('qType').value = q ? q.type : 'single';
+    $('qAnalysis').value = q ? q.analysis : '';
+    $('qTag').value = q ? q.tag : '';
+    $('qOpen').value = q && q.open_ms ? Math.round(q.open_ms / 1000) : '';
+    show($('btnDelQ'), !!q);
+    renderOpts(q ? q.options : [{ key: 'A', text: '' }, { key: 'B', text: '' }], q ? q.answers : []);
+    $('qErr').textContent = '';
+  }
+  function renderOpts(opts, answers) {
+    $('qOpts').innerHTML = opts.map((o, i) => `<div class="opt-edit" data-i="${i}">
+      <input class="input" value="${RT.esc(o.key)}" data-f="key" style="text-align:center">
+      <input class="input" value="${RT.esc(o.text)}" data-f="text" placeholder="选项内容">
+      <span class="tag-pick${answers.includes(o.key) ? ' on' : ''}" data-key="${RT.esc(o.key)}">${answers.includes(o.key) ? '✓ 正确' : '标记'}</span>
+    </div>`).join('');
+    [...$('qOpts').children].forEach((row) => {
+      const i = Number(row.dataset.i);
+      row.querySelectorAll('input').forEach((inp) => inp.oninput = () => {
+        const cur = readOpts();
+        cur.opts[i][inp.dataset.f] = inp.value;
+        if (inp.dataset.f === 'key') {
+          row.querySelector('.tag-pick').classList.toggle('on', cur.answers.includes(cur.opts[i].key));
+        }
+      });
+      row.querySelector('.tag-pick').onclick = () => {
+        const cur = readOpts();
+        const k = cur.opts[i].key;
+        const set = new Set(cur.answers);
+        set.has(k) ? set.delete(k) : set.add(k);
+        renderOpts(cur.opts, [...set].sort());
+      };
+    });
+  }
+  function readOpts() {
+    const opts = [...$('qOpts').children].map((row) => ({
+      key: (row.querySelector('[data-f=key]').value || '').trim().toUpperCase(),
+      text: row.querySelector('[data-f=text]').value,
+    }));
+    const answers = [...$('qOpts').querySelectorAll('.tag-pick.on')].map((x) => x.dataset.key);
+    return { opts, answers };
+  }
+  $('btnAddOpt').onclick = () => {
+    const cur = readOpts();
+    cur.opts.push({ key: String.fromCharCode(65 + cur.opts.length), text: '' });
+    renderOpts(cur.opts, cur.answers);
+  };
+  $('btnNewQ').onclick = () => openEditor(0);
+  $('btnCancelQ').onclick = () => openEditor(0);
+  $('btnSaveQ').onclick = async () => {
+    const { opts, answers } = readOpts();
+    const body = {
+      stem: $('qStem').value.trim(), type: $('qType').value,
+      options: opts.filter((o) => o.text.trim()), answers,
+      analysis: $('qAnalysis').value.trim(), tag: $('qTag').value.trim(),
+      open_ms: $('qOpen').value ? Number($('qOpen').value) * 1000 : null,
+    };
+    if (answers.length > 1) body.type = 'multi';
+    if (body.type === 'bool' && body.options.length !== 2) body.type = 'single';
+    $('qErr').textContent = '';
+    const call = editingQ
+      ? fetch(`/api/coach/questions/${editingQ.id}`, { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }).then(async (res) => ({ status: res.status, json: await res.json().catch(() => ({})) }))
+      : RT.postJSON('/api/coach/questions', body);
+    const out = await act(() => call, editingQ ? '已保存' : '已新建');
+    if (out.status === 200) openEditor(0);
+    else $('qErr').textContent = (out.json && out.json.error) || '保存失败';
+  };
+  $('btnDelQ').onclick = async () => {
+    if (!editingQ) return;
+    if (!confirm(`确认删除题目 #${editingQ.id}？`)) return;
+    const out = await act(() => fetch(`/api/coach/questions/${editingQ.id}`, { method: 'DELETE' })
+      .then(async (res) => ({ status: res.status, json: await res.json().catch(() => ({})) })), '已删除');
+    if (out.status === 200) openEditor(0);
+    else $('qErr').textContent = (out.json && out.json.error) || '删除失败';
+  };
+  $('qSearch').oninput = paintBank;
+  $('btnImport').onclick = () => act(async () => {
+    const r = await RT.postJSON('/api/coach/questions/import', { text: $('impText').value });
+    if (r.status === 200) $('impResult').textContent =
+      `成功导入 ${r.json.imported} 题` + (r.json.failed_blocks.length ? `；第 ${r.json.failed_blocks.join(',')} 块缺选项或缺答案，已跳过` : '；全部通过');
+    return r;
+  }, '导入完成');
+
+  /* ---------- 抽奖 ---------- */
+  function paintLottery() {
+    const p = CS.lottery_pool || {};
+    $('poolInfo').textContent = `全部 ${p.all || 0} 人 · 在线 ${p.online || 0} 人 · 剔除后 ${p.after_exclude || 0} 人可抽`;
+    $('excludeTip').textContent = CS.public_settings ? '' : '';
+    $('ltPool').innerHTML = '<option value="all">全部学员</option><option value="online">仅当前在线</option>' +
+      CS.public_settings.groups.map((g) => `<option value="group:${RT.esc(g)}">仅 ${RT.esc(g)}</option>`).join('');
+    $('btnLtDraw').disabled = !lotteryId;
+    const draw = CS.lottery.drawing;
+    if (draw) { lotteryId = draw.id; $('btnLtDraw').disabled = false; }
+    const winners = CS.lottery.winners || [];
+    $('winCount').textContent = `${winners.length} 条记录`;
+    $('winBody').innerHTML = winners.map((w) => `<tr><td>${RT.clock(w.drawn_ms || w.ms)}</td><td>${RT.esc(w.name)}</td>
+      <td>${RT.esc(w.group_name || '—')}</td><td>${RT.esc(w.prize)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">还没有中奖记录</td></tr>';
+  }
+  $('btnLtStart').onclick = () => act(async () => {
+    const r = await RT.postJSON('/api/coach/lottery/start', {
+      prize: $('ltPrize').value.trim(), draw_count: Number($('ltCount').value) || 1, pool: $('ltPool').value,
+    });
+    if (r.status === 200) lotteryId = r.json.lottery_id;
+    return r;
+  }, '大屏已进入滚动状态');
+  $('btnLtDraw').onclick = () => act(() => RT.postJSON('/api/coach/lottery/draw', { lottery_id: lotteryId }), '已开奖').then(() => { lotteryId = null; });
+  $('btnLtClose').onclick = () => act(() => RT.postJSON('/api/coach/lottery/reset', { mode: 'clear_rounds' }), '已结束抽奖轮次').then(() => { lotteryId = null; });
+  $('btnResetWinners').onclick = () => act(() => RT.postJSON('/api/coach/lottery/reset', { mode: 'clear_winners' }), '中奖记录已清空，全员恢复可抽');
+
+  /* ---------- 抽签分组 ---------- */
+  function paintDraw() {
+    const d = CS.draw;
+    const keep = $('drawPool').value;
+    $('drawPool').innerHTML = '<option value="online">仅当前在线学员</option><option value="all">全部学员</option>' +
+      (CS.public_settings.groups || []).map((g) => `<option value="group:${RT.esc(g)}">仅 ${RT.esc(g)}</option>`).join('');
+    if ([...$('drawPool').options].some((o) => o.value === keep)) $('drawPool').value = keep;
+    $('drawCount').value = $('drawCount').value || CS.settings_all.draw_group_count || 4;
+    if (!d) {
+      $('drawState').innerHTML = '<span class="muted">当前没有进行中的抽签。</span>';
+      $('drawCols').innerHTML = '<span class="muted">—</span>';
+      $('btnDrawClose').disabled = true; $('btnDrawCancel').disabled = true;
+      return;
+    }
+    $('btnDrawClose').disabled = false; $('btnDrawCancel').disabled = false;
+    const st = d.state;
+    $('drawState').innerHTML = `进行中：共 <b>${st.total}</b> 人，已抽 <b>${st.taken}</b>，还剩 <b>${st.remaining}</b> 支签。` +
+      (st.remaining ? '<br><span style="color:var(--warn)">还有学员没点，收签时会自动补齐。</span>' : '<br><span style="color:var(--good)">全员已抽。</span>');
+    $('drawCols').innerHTML = st.groups.map((g) => `<div style="margin-bottom:12px">
+      <div class="row"><b>${RT.esc(g.group_name)}</b><span class="chip">${g.filled}/${g.size}</span></div>
+      <div class="row" style="margin-top:6px">${g.members.map((m) => `<span class="chip good">${RT.esc(m.name)}</span>`).join('') || '<span class="muted small">还没人</span>'}</div>
+    </div>`).join('');
+  }
+  $('btnDrawStart').onclick = () => act(() => RT.postJSON('/api/coach/draw/start', {
+    group_count: Number($('drawCount').value), pool: $('drawPool').value,
+  }), '学员端已出现抽签按钮');
+  $('btnDrawClose').onclick = async () => {
+    const r = await act(() => RT.postJSON('/api/coach/draw/close', {}), '分组已确定');
+    if (r.status === 200 && r.json.auto_assigned) toast(`其中 ${r.json.auto_assigned} 人没点，已自动补齐`);
+  };
+  $('btnDrawCancel').onclick = () => act(() => RT.postJSON('/api/coach/draw/cancel', {}), '本轮抽签已取消');
+
+  /* ---------- 资料与课件 ---------- */
+  function fmtSize(n) {
+    if (n < 1024) return n + ' B';
+    if (n < 1048576) return (n / 1024).toFixed(0) + ' KB';
+    return (n / 1048576).toFixed(1) + ' MB';
+  }
+  function paintMedia() {
+    const files = CS.files || [];
+    $('fileBody').innerHTML = files.map((f) => {
+      const isLink = f.kind === 'link';
+      return `<tr>
+      <td>${RT.esc(f.name)}${isLink ? ' <span class="chip">链接</span>' : ''}${f.note ? `<div class="muted small">${RT.esc(f.note)}</div>` : ''}
+        ${isLink ? `<div class="muted small" style="word-break:break-all">${RT.esc(f.url)}</div>` : ''}</td>
+      <td class="num">${isLink ? '—' : fmtSize(f.size)}</td>
+      <td>${f.pushed ? '<span class="chip good">已推送</span>' : '<span class="chip">待推送</span>'}</td>
+      <td class="row">
+        ${f.pushed ? `<button class="btn sm" data-unpush="${f.id}">撤下</button>` : `<button class="btn sm primary" data-pushfile="${f.id}">推送</button>`}
+        <a class="btn sm" href="${RT.esc(isLink ? f.url : f.url)}" target="_blank" rel="noopener noreferrer">${isLink ? '访问' : '预览'}</a>
+        <button class="btn sm bad" data-delfile="${f.id}">删</button>
+      </td></tr>`;
+    }).join('') || '<tr><td colspan="4" class="muted">还没有文件或链接</td></tr>';
+    [...$('fileBody').querySelectorAll('[data-pushfile]')].forEach((b) => b.onclick = () =>
+      act(() => RT.postJSON('/api/coach/files/push', { file_id: Number(b.dataset.pushfile) }), '已推送给学员'));
+    [...$('fileBody').querySelectorAll('[data-unpush]')].forEach((b) => b.onclick = () =>
+      act(() => RT.postJSON('/api/coach/files/hide', { file_id: Number(b.dataset.unpush) }), '已从学员端撤下'));
+    [...$('fileBody').querySelectorAll('[data-delfile]')].forEach((b) => b.onclick = async () => {
+      if (!confirm('从列表删除？磁盘文件会挪到 .removed 目录保留，可人工恢复。')) return;
+      await act(() => RT.postJSON('/api/coach/files/delete', { file_id: Number(b.dataset.delfile) }), '已删除');
+    });
+
+    // 课件下拉
+    const decks = CS.decks || [];
+    const cur = $('deckSel').value;
+    $('deckSel').innerHTML = decks.length
+      ? decks.map((d) => `<option value="${d.id}"${d.active ? ' selected' : ''}>${RT.esc(d.name)}（${d.pages} 页${d.active ? ' · 正在播' : ''}）</option>`).join('')
+      : '<option value="">（还没有课件）</option>';
+    if (cur && [...$('deckSel').options].some((o) => o.value === cur)) $('deckSel').value = cur;
+    const active = decks.find((d) => d.active) || decks.find((d) => String(d.id) === $('deckSel').value) || decks[0];
+    const detail = CS.deck_detail && active && Number(CS.deck_detail.id) === Number(active.id) ? CS.deck_detail : null;
+    $('deckRename').value = active ? active.name : '';
+    $('pageList').innerHTML = detail
+      ? detail.pages.map((pg, i) => `<div class="q-item"><div>
+          <div class="stem">${i === detail.page_idx ? '▶ ' : ''}${i + 1}. ${RT.esc(pg.title || '(无标题)')}</div>
+          <div class="meta"><span class="chip">${{ html: '粘贴 HTML', file: 'HTML 文件', url: '外部网址' }[pg.kind]}</span>
+            ${pg.bytes ? `<span class="chip">${fmtSize(pg.bytes)}</span>` : ''}
+            ${pg.url ? `<span class="chip">${RT.esc(pg.url.slice(0, 34))}</span>` : ''}</div></div>
+          <div class="row">
+            <button class="btn sm" data-jump="${pg.idx}">播这页</button>
+            <button class="btn sm" data-up="${pg.id}">↑</button>
+            <button class="btn sm" data-down="${pg.id}">↓</button>
+            <button class="btn sm bad" data-delpage="${pg.id}">删</button>
+          </div></div>`).join('') || '<div class="muted small">还没有页，右边加一页</div>'
+      : '<div class="muted small">选一个课件看它的页，或新建课件</div>';
+    [...$('pageList').querySelectorAll('[data-jump]')].forEach((b) => b.onclick = () =>
+      act(() => RT.postJSON('/api/coach/courseware/open', { deck_id: Number($('deckSel').value), page: Number(b.dataset.jump) }), '已推送这一页'));
+    [...$('pageList').querySelectorAll('[data-up]')].forEach((b) => b.onclick = () =>
+      act(() => RT.postJSON('/api/coach/decks/pages/move', { page_id: Number(b.dataset.up), delta: -1 }), ''));
+    [...$('pageList').querySelectorAll('[data-down]')].forEach((b) => b.onclick = () =>
+      act(() => RT.postJSON('/api/coach/decks/pages/move', { page_id: Number(b.dataset.down), delta: 1 }), ''));
+    [...$('pageList').querySelectorAll('[data-delpage]')].forEach((b) => b.onclick = async () => {
+      if (!confirm('删除这一页？')) return;
+      await act(() => RT.postJSON('/api/coach/decks/pages/delete', { page_id: Number(b.dataset.delpage) }), '已删除');
+    });
+    // 添加页的 HTML 文件下拉：外部链接不是本地文件，不能当课件页
+    const htmls = files.filter((f) => f.kind !== 'link' && ((f.mime || '').indexOf('html') >= 0 || /\.html?$/i.test(f.name)));
+    $('pgFile').innerHTML = htmls.length
+      ? htmls.map((f) => `<option value="${f.id}">${RT.esc(f.name)}</option>`).join('')
+      : '<option value="">（还没有上传 HTML 文件，先在上面上传）</option>';
+  }
+  $('btnUpload').onclick = async () => {
+    const f = $('fileIn').files[0];
+    if (!f) return toast('先选一个文件', true);
+    if (f.size > 30 * 1048576) return toast('单文件上限 30MB', true);
+    $('btnUpload').disabled = true; $('btnUpload').textContent = '上传中…';
+    try {
+      const res = await fetch(`/api/coach/files?name=${encodeURIComponent(f.name)}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/octet-stream', 'X-File-Mime': f.type || '' }, body: f,
+      });
+      const j = await res.json().catch(() => ({}));
+      if (res.status !== 200) toast(j.error || `上传失败 HTTP ${res.status}`, true);
+      else { $('upResult').textContent = `已上传 ${j.file.name}（${fmtSize(j.file.size)}），在列表里点「推送」即可发到学员端`; toast('上传成功'); $('fileIn').value = ''; }
+    } catch (e) { toast('上传异常：' + e.message, true); }
+    $('btnUpload').disabled = false; $('btnUpload').textContent = '上传';
+    await load(true);
+  };
+  $('pgKind').onchange = () => {
+    const k = $('pgKind').value;
+    show($('pgHtmlWrap'), k === 'html'); show($('pgFileWrap'), k === 'file'); show($('pgUrlWrap'), k === 'url');
+  };
+  $('btnNewDeck').onclick = async () => {
+    const name = await askText('新课件名称', '我的课件');
+    if (!name) return;
+    await act(() => RT.postJSON('/api/coach/decks', { name }), '课件已创建');
+  };
+  $('btnDeckRename').onclick = () => act(() => RT.postJSON('/api/coach/decks/rename', {
+    deck_id: Number($('deckSel').value), name: $('deckRename').value,
+  }), '已改名');
+  $('btnDeckDelete').onclick = () => act(async () => {
+    if (!confirm('删除整个课件？页定义会删掉，上传的文件本身保留在资料列表。')) return { status: 400, json: {} };
+    return RT.postJSON('/api/coach/decks/delete', { deck_id: Number($('deckSel').value) });
+  }, '课件已删除');
+  $('btnPushDeck').onclick = () => act(() => RT.postJSON('/api/coach/courseware/open', {
+    deck_id: Number($('deckSel').value), page: 0,
+  }), '课件已推送，学员端与大屏同步');
+  $('btnDeckClose').onclick = () => act(() => RT.postJSON('/api/coach/courseware/close', {}), '已退出课件');
+  $('btnAddPage').onclick = () => act(async () => {
+    const kind = $('pgKind').value;
+    const body = { deck_id: Number($('deckSel').value), kind, title: $('pgTitle').value.trim() };
+    if (kind === 'html') body.content = $('pgHtml').value;
+    if (kind === 'file') body.file_id = Number($('pgFile').value);
+    if (kind === 'url') body.url = $('pgUrl').value.trim();
+    if (!body.deck_id) { $('pgErr').textContent = '先新建或选择一个课件'; return { status: 400, json: {} }; }
+    $('pgErr').textContent = '';
+    const r = await RT.postJSON('/api/coach/decks/pages', body);
+    if (r.status === 200) { $('pgTitle').value = ''; $('pgHtml').value = ''; $('pgUrl').value = ''; }
+    else $('pgErr').textContent = (r.json && r.json.error) || '添加失败';
+    return r;
+  }, '已加入一页');
+  async function submitLink(push) {
+    $('linkErr').textContent = '';
+    const body = { name: $('linkName').value.trim(), url: $('linkUrl').value.trim(), note: $('linkNote').value.trim(), push: !!push };
+    if (!body.name) { $('linkErr').textContent = '标题不能为空'; return; }
+    if (!/^https?:\/\//i.test(body.url)) { $('linkErr').textContent = '地址需以 http:// 或 https:// 开头'; return; }
+    const r = await act(() => RT.postJSON('/api/coach/links', body), push ? '链接已推送到学员端' : '链接已添加，待推送');
+    if (r.status === 200) { $('linkName').value = ''; $('linkUrl').value = ''; $('linkNote').value = ''; }
+    else $('linkErr').textContent = (r.json && r.json.error) || '添加失败';
+  }
+  $('btnAddLink').onclick = () => submitLink(false);
+  $('btnAddLinkPush').onclick = () => submitLink(true);
+  $('linkUrl').addEventListener('keydown', (e) => { if (e.key === 'Enter') submitLink(true); });
+  $('deckSel').onchange = () => load(true);
+
+  /* ---------- 项目 ---------- */
+  function paintProjects() {
+    $('curProjName').textContent = CS.project.name;
+    $('curProjStat').innerHTML = [
+      `题库 ${CS.questions.length} 题`, `学员 ${CS.students.length} 人`,
+      `轮次 ${CS.rounds.length} 轮`, `资料 ${(CS.files || []).length} 份`,
+      `课件 ${(CS.decks || []).length} 个`,
+    ].map((t) => `<span class="chip">${t}</span>`).join('');
+    $('sAppName').value = CS.app_name || '';
+    $('projList').innerHTML = CS.projects.map((p) => `<div class="q-item${p.id === CS.project.id ? '' : ' done'}">
+        <div><div class="stem">${p.id === CS.project.id ? '● ' : ''}${RT.esc(p.name)}${p.legacy ? ' <span class="chip">旧数据迁移</span>' : ''}${p.archived ? ' <span class="chip">已归档</span>' : ''}</div>
+          <div class="meta"><span class="chip">${p.questions} 题</span><span class="chip">${p.students} 人</span>
+            <span class="chip">${p.rounds} 轮</span><span class="chip">${p.files} 份资料</span>
+            <span class="chip">${(p.db_bytes / 1024).toFixed(0)} KB</span>
+            <span class="chip">${p.last_used_ms ? RT.day(p.last_used_ms) + ' 用过' : '没用过'}</span></div>
+          ${p.note ? `<div class="muted small" style="margin-top:4px">${RT.esc(p.note)}</div>` : ''}</div>
+        <div class="row">
+          ${p.id === CS.project.id ? '<span class="chip good">当前</span>' : `<button class="btn sm primary" data-sw="${p.id}">切过去</button>`}
+          <button class="btn sm" data-rn="${p.id}">改名</button>
+          <button class="btn sm" data-ar="${p.id}" data-av="${p.archived ? 0 : 1}">${p.archived ? '恢复' : '归档'}</button>
+        </div></div>`).join('');
+    [...$('projList').querySelectorAll('[data-sw]')].forEach((b) => b.onclick = async () => {
+      if (!confirm('切换到这个项目？大屏与学员端会一起切过去，当前项目的数据不会丢。')) return;
+      await act(() => RT.postJSON('/api/coach/projects/switch', { id: b.dataset.sw }), '已切换');
+    });
+    [...$('projList').querySelectorAll('[data-rn]')].forEach(async (b) => b.onclick = async () => {
+      const row = CS.projects.find((p) => p.id === b.dataset.rn) || {};
+      const name = await askText('修改项目名称', row.name);
+      if (!name) return;
+      await act(() => RT.postJSON('/api/coach/projects/rename', { id: b.dataset.rn, name }), '已改名');
+    });
+    [...$('projList').querySelectorAll('[data-ar]')].forEach((b) => b.onclick = () => act(
+      () => RT.postJSON('/api/coach/projects/archive', { id: b.dataset.ar, archived: b.dataset.av === '1' }), ''
+    ));
+  }
+  $('btnNewProj').onclick = () => act(async () => {
+    $('pjErr').textContent = '';
+    const r = await RT.postJSON('/api/coach/projects', {
+      name: $('pjName').value.trim(), seed_demo: $('pjSeed').checked,
+    });
+    if (r.status === 200) { $('pjName').value = ''; toast(`已创建并切换到「${r.json.project.name}」`); }
+    else $('pjErr').textContent = (r.json && r.json.error) || '创建失败';
+    return r;
+  });
+  $('btnAppName').onclick = () => act(() => RT.postJSON('/api/coach/app-name', { name: $('sAppName').value }), '软件名称已更新，四个页面同步');
+
+  /* ---------- 加分 ---------- */
+  function paintAdjust() {
+    const cur = $('adjTarget').value;
+    $('adjTarget').innerHTML = CS.groups.map((g) =>
+      `<option value="g:${RT.esc(g.group_name)}">整组 · ${RT.esc(g.group_name)}（${g.members} 人，${g.total} 分）</option>`).join('') +
+      '<optgroup label="个人">' + CS.students.map((s) =>
+        `<option value="s:${s.id}">${RT.esc(s.name)} · ${RT.esc(s.group_name || '未分组')}（${s.total} 分）${s.is_virtual ? ' [虚拟]' : ''}</option>`).join('') + '</optgroup>';
+    if (cur) $('adjTarget').value = cur;
+    const list = CS.adjustments || [];
+    $('adjHist').innerHTML = list.length
+      ? `<table><thead><tr><th>时间</th><th>对象</th><th class="num">分值</th><th>原因</th><th>来源</th></tr></thead><tbody>` +
+      list.map((j) => `<tr><td class="mono">${RT.clock(j.created_ms)}</td>
+        <td>${RT.esc(j.name || (j.group_name ? j.group_name + ' 全组' : '—'))}</td>
+        <td class="num" style="color:${j.delta > 0 ? 'var(--good)' : 'var(--bad)'}"><b>${j.delta > 0 ? '+' : ''}${j.delta}</b></td>
+        <td>${RT.esc(j.reason)}</td><td class="muted">${j.actor === 'lottery' ? '抽奖' : '导师'}</td></tr>`).join('') +
+      '</tbody></table>'
+      : '<div class="muted">还没有手动加分记录</div>';
+  }
+  [...document.querySelectorAll('[data-quick]')].forEach((b) => b.onclick = () => $('adjDelta').value = b.dataset.quick);
+  $('btnAdjust').onclick = () => {
+    const v = $('adjTarget').value;
+    const [kind, val] = v.split(':');
+    const delta = Math.trunc(Number($('adjDelta').value));
+    if (!delta) return $('adjErr').textContent = '分值要填非 0 整数';
+    $('adjErr').textContent = '';
+    const body = { delta, reason: $('adjReason').value.trim() || '导师手动加分' };
+    if (kind === 'g') body.group_name = val; else body.student_id = Number(val);
+    act(() => RT.postJSON('/api/coach/adjust', body), `${body.group_name || '该学员'} ${delta > 0 ? '+' : ''}${delta} 分`);
+  };
+
+  /* ---------- 学员 ---------- */
+  function paintStudents() {
+    const kw = $('stuSearch').value.trim();
+    const online = new Set(CS.online_ids || []);
+    const rows = CS.students.filter((s) => !kw || (s.name + s.phone_tail + s.group_name).includes(kw));
+    $('stuCount').textContent = `${CS.students.length} 人 · 在线 ${CS.session.online} · 虚拟 ${(CS.students.filter((s) => s.is_virtual)).length}`;
+    $('stuBody').innerHTML = rows.map((s) => `<tr>
+      <td>${s.rank}</td><td>${RT.esc(s.name)}${s.is_virtual ? ' <span class="chip">虚拟</span>' : ''}</td>
+      <td class="mono">${RT.esc(s.phone_tail || '')}</td>
+      <td><select data-move="${s.id}" style="border:1px solid var(--line);background:#0e1428;color:inherit;border-radius:7px;padding:3px 6px">
+        <option value=""${!s.group_name ? ' selected' : ''}>未分组</option>
+        ${CS.public_settings.groups.map((g) => `<option${g === s.group_name ? ' selected' : ''}>${RT.esc(g)}</option>`).join('')}</select></td>
+      <td class="num"><b>${s.total}</b></td><td class="num">${s.answered}</td><td class="num">${s.correct}</td>
+      <td class="num">${s.accuracy}%</td><td class="num">${s.speed_pct}%</td><td class="num">${s.best_streak}</td>
+      <td class="num">${s.prizes}</td><td class="num">${s.engagement}</td>
+      <td>${online.has(s.id) ? '<span class="chip good">在线</span>' : '<span class="chip">离线</span>'}</td>
+      <td><button class="btn sm bad" data-del="${s.id}" title="删除这名学员（含其成绩）">删</button></td></tr>`).join('')
+      || '<tr><td colspan="14" class="muted">还没有学员登录</td></tr>';
+    [...$('stuBody').querySelectorAll('[data-move]')].forEach((sel) => sel.onchange = () =>
+      act(() => RT.postJSON('/api/coach/move-student', { student_id: Number(sel.dataset.move), group_name: sel.value }), '已调整分组'));
+    [...$('stuBody').querySelectorAll('[data-del]')].forEach((btn) => btn.onclick = async () => {
+      const id = Number(btn.dataset.del);
+      const who = CS.students.find((x) => x.id === id) || {};
+      const hasScore = (who.answered || 0) > 0 || (who.adjust_score || 0) !== 0 || (who.prizes || 0) > 0;
+      const msg = hasScore
+        ? `${who.name}（尾号 ${who.phone_tail}）已有成绩：答题 ${who.answered}、加分 ${who.adjust_score}、中奖 ${who.prizes}。\n确定连成绩一起删除？（要清场请用「重置场次」）`
+        : `确定删除 ${who.name}（尾号 ${who.phone_tail}）？该学员没有成绩记录。`;
+      if (!confirm(msg)) return;
+      const body = { student_id: id };
+      if (hasScore) body.confirm = 'DELETE';
+      const r = await act(() => RT.postJSON('/api/coach/delete-student', body), `${who.name} 已删除`);
+      if (r.status === 409) toast(r.json.error, true);
+    });
+    $('grpBody').innerHTML = CS.groups.map((g) => `<tr><td>${g.rank}</td><td>${RT.esc(g.group_name)}</td>
+      <td class="num">${g.members}</td><td class="num"><b>${g.total}</b></td><td class="num">${g.per_capita}</td>
+      <td class="num">${g.participate_pct}%</td><td class="num">${g.accuracy}%</td><td class="num">${g.prizes}</td><td class="num">${g.engagement}</td></tr>`).join('')
+      || '<tr><td colspan="9" class="muted">暂无</td></tr>';
+  }
+  $('stuSearch').oninput = paintStudents;
+  $('btnPurgeVirtual').onclick = () => act(() => RT.postJSON('/api/coach/purge-virtual', {}), '虚拟学员已清除');
+
+  /* ---------- 结算 ---------- */
+  async function genFinal(silent) {
+    const r = await RT.getJSON('/api/coach/final');
+    if (r.status !== 200) return toast('结算失败', true);
+    const d = r.json;
+    $('finalBox').dataset.loaded = '1';
+    const a = d.audit;
+    $('auditBox').className = 'audit' + (a.ok ? ' ok' : '');
+    $('auditBox').innerHTML = `<span class="dot"></span><span>${a.ok
+      ? `对平通过：${d.individuals.length} 人 / ${d.rounds.total} 轮 / 总分 ${d.individuals.reduce((s, r2) => s + r2.total, 0)}`
+      : `⚠ 对不平：明细异常 ${a.bad_answer_rows} 行、总分差 ${a.total_mismatch} 人、小组差 ${a.group_mismatch} 组`}</span>`;
+    const top3 = d.individuals.slice(0, 3);
+    $('finalBox').innerHTML = `
+      <div class="row" style="margin-bottom:10px"><span class="chip">${RT.day(d.generated_ms)} ${RT.clock(d.generated_ms)}</span>
+        <span class="chip">${d.students} 人</span><span class="chip">${d.rounds.closed}/${d.rounds.total} 题已收</span></div>
+      <div class="big-num" style="color:var(--gold)">${top3[0] ? `🥇 ${RT.esc(top3[0].name)} ${top3[0].total} 分` : '暂无数据'}</div>
+      <div class="row" style="margin:6px 0 12px">${top3.slice(1).map((r2, i) => `<span class="chip">${i + 2}名 ${RT.esc(r2.name)} ${r2.total}</span>`).join('')}</div>
+      <table><thead><tr><th>名次</th><th>姓名</th><th>组</th><th>总分</th><th>答题</th><th>正确率</th><th>互动</th></tr></thead>
+      <tbody>${d.individuals.slice(0, 15).map((r2) => `<tr><td>${r2.rank}</td><td>${RT.esc(r2.name)}</td><td>${RT.esc(r2.group_name || '—')}</td>
+        <td class="num"><b>${r2.total}</b></td><td class="num">${r2.answered}</td><td class="num">${r2.accuracy}%</td><td class="num">${r2.engagement}</td></tr>`).join('')}</tbody></table>
+      <h3 style="margin:14px 0 6px">小组</h3>
+      <table><thead><tr><th>名次</th><th>小组</th><th>总分</th><th>人均</th><th>参与率</th></tr></thead>
+      <tbody>${d.groups.map((g) => `<tr><td>${g.rank}</td><td>${RT.esc(g.group_name)}</td><td class="num"><b>${g.total}</b></td><td class="num">${g.per_capita}</td><td class="num">${g.participate_pct}%</td></tr>`).join('')}</tbody></table>
+      ${d.winners.length ? `<h3 style="margin:14px 0 6px">中奖 ${d.winners.length} 人</h3><div class="row">${d.winners.map((w) => `<span class="chip gold">${RT.esc(w.name)}·${RT.esc(w.prize)}</span>`).join('')}</div>` : ''}`;
+    if (!silent) toast('结算报告已生成');
+  }
+  $('btnFinal2').onclick = () => genFinal(false);
+  $('btnReset').onclick = async () => {
+    if ($('resetConfirm').value.trim() !== 'RESET') return toast('请先输入 RESET', true);
+    if (!confirm('确定重置？作答、加分、抽奖、轮次记录都会被删除，不可撤销。')) return;
+    await act(() => RT.postJSON('/api/coach/reset-session', {
+      confirm: 'RESET',
+      clear_students: $('resetStudents').checked,
+      clear_questions: $('resetQuestions').checked,
+      clear_files: $('resetFiles').checked,
+      clear_courseware: $('resetCourseware').checked,
+    }), '场次已重置');
+    $('resetConfirm').value = '';
+    $('finalBox').dataset.loaded = '0';
+    $('finalBox').textContent = '点左侧「生成结算报告」';
+  };
+
+  /* ---------- 设置 ---------- */
+  let settingsLoaded = false;
+  function paintSettings() {
+    if (settingsLoaded && document.activeElement && document.activeElement.closest('#p-settings')) return;
+    const s = CS.settings_all;
+    $('sTitle').value = s.title;
+    $('sCode').value = s.access_code || '';
+    $('sGroups').value = s.groups.join(',');
+    $('sOnlineWin').value = Math.round(s.online_window_ms / 1000);
+    $('sBase').value = s.base_score;
+    $('sSpeed').value = s.speed_bonus;
+    $('sStep').value = s.streak_step;
+    $('sCap').value = s.streak_cap;
+    $('sOpen').value = Math.round(s.open_ms / 1000);
+    $('sMulti').value = s.multi_mode;
+    $('sLtPts').value = s.lottery_points;
+    $('sExclude').value = s.lottery_exclude_winners ? '1' : '0';
+    $('sBuzzOpen').value = Math.round(s.buzz_open_ms / 1000);
+    $('sBuzzBonus').value = s.buzz_bonus;
+    $('sBuzzMin').value = s.buzz_min_ms;
+    $('sDrawCount').value = s.draw_group_count;
+    $('shareUrl').value = location.origin + '/student' + (s.access_code ? '?code=' + s.access_code : '');
+    paintRemoteMap(s.remote_map || {});
+    settingsLoaded = true;
+  }
+  const REMOTE_ACTIONS = [
+    ['next', '下一页 / 推下一题'], ['prev', '上一页'], ['action', '主行动（按情境）'],
+    ['stop', '收题 / 停止'], ['push', '推送下一题'], ['reveal', '收题并揭晓'],
+    ['buzz', '开始抢答'], ['lottery', '开始抽奖'], ['draw', '开始抽签'], ['none', '不响应'],
+  ];
+  function paintRemoteMap(map) {
+    const rows = Object.entries(map);
+    $('remoteMap').innerHTML = rows.length
+      ? `<table class="stu-tb"><thead><tr><th>按键</th><th>动作</th></tr></thead><tbody>` +
+      rows.map(([k, v]) => `<tr><td><code>${RT.esc(k === ' ' ? 'Space' : k)}</code></td>
+        <td>${REMOTE_ACTIONS.find((a) => a[0] === v) ? RT.esc(REMOTE_ACTIONS.find((a) => a[0] === v)[1]) : RT.esc(v)}</td></tr>`).join('') +
+      '</tbody></table>'
+      : '<span class="muted">没有配置，使用默认按键</span>';
+  }
+  $('btnSaveSettings').onclick = () => act(() => RT.postJSON('/api/coach/settings', {
+    title: $('sTitle').value.trim(),
+    access_code: $('sCode').value.replace(/\D/g, ''),
+    groups: $('sGroups').value.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
+    online_window_ms: Number($('sOnlineWin').value) * 1000,
+    base_score: Number($('sBase').value),
+    speed_bonus: Number($('sSpeed').value),
+    streak_step: Number($('sStep').value),
+    streak_cap: Number($('sCap').value),
+    open_ms: Number($('sOpen').value) * 1000,
+    multi_mode: $('sMulti').value,
+    lottery_points: Number($('sLtPts').value),
+    lottery_exclude_winners: $('sExclude').value === '1',
+    buzz_open_ms: Number($('sBuzzOpen').value) * 1000,
+    buzz_bonus: Number($('sBuzzBonus').value),
+    buzz_min_ms: Number($('sBuzzMin').value),
+    draw_group_count: Number($('sDrawCount').value),
+    rank_mode: $('rankPick').value,
+  }), '设置已保存，学员端与大屏会立刻同步');
+  $('btnPass').onclick = () => act(() => RT.postJSON('/api/coach/pass', { old_pass: $('pOld').value, new_pass: $('pNew').value }), '口令已修改')
+    .then(() => { $('pOld').value = ''; $('pNew').value = ''; });
+  $('btnRehearse').onclick = () => act(async () => {
+    const r = await RT.postJSON('/api/coach/rehearse', { students: Number($('rhN').value) || 12, correct_ratio: Number($('rhRatio').value) });
+    if (r.status === 200) $('rhResult').textContent = `已造 ${r.json.created} 个虚拟学员，基于 ${r.json.answered_rounds} 个已收轮次自动作答`;
+    return r;
+  }, '虚拟学员已注入');
+  $('btnPurge2').onclick = () => act(() => RT.postJSON('/api/coach/purge-virtual', {}), '虚拟学员已清除').then(() => { $('rhResult').textContent = ''; });
+  $('copyStudent').onclick = async () => { try { await navigator.clipboard.writeText($('shareUrl').value); toast('学员端链接已复制'); } catch { prompt('手动复制：', $('shareUrl').value); } };
+  $('copyBoard').onclick = async () => {
+    const u = location.origin + '/board?code=' + encodeURIComponent(CS.settings_all.access_code || '');
+    try { await navigator.clipboard.writeText(u); toast('大屏链接（含入场码）已复制'); } catch { prompt('手动复制：', u); }
+  };
+
+  /* ---------- 事件流：导师端也订阅，做到「别人一动，我这边立刻刷新」 ---------- */
+  RT.onEvent = (type, p) => {
+    const txt = {
+      round_open: `推送第 ${p.seq} 题${p.mode === 'buzz' ? '（抢答）' : ''}`, round_closed: `第 ${p.seq} 题已揭晓`,
+      buzz_done: p.winner ? `抢答胜出 ${p.winner.name} ${p.winner.reaction_ms}ms` : '抢答无人应答',
+      buzz_reopen: '重开抢答', lottery_start: `抽奖开始：${p.prize} ×${p.draw_count}`,
+      lottery_win: `中奖 ${(p.winners || []).map((w) => w.name).join('、')}`,
+      lottery_reset: '抽奖记录重置', adjust: `加分 ${p.delta}`, announce: `广播「${p.text}」`,
+      student_join: `${p.name} 入场`, session_reset: '场次被重置', settings_changed: '设置被修改',
+      student_moved: `${p.name} 调到 ${p.group_name}`,
+      screen: `大屏切到 ${p.mode === 'final' ? '结课' : '实况'}`,
+      view_changed: `排名公布改为「${{ always: '实时', reveal: '只每题', hidden: '不公布' }[p.rank_mode]}」`,
+      file_push: `推送资料 ${p.name}`, file_delete: `删除资料 ${p.name}`, file_update: `修改链接 ${p.file && p.file.name}`,
+      courseware_page: `课件翻到第 ${p.index + 1} 页`, courseware_close: '退出课件',
+      draw_open: `发起抽签（${p.group_count} 组 / ${p.total} 人）`,
+      draw_taken: `${p.name} 抽到 ${p.group_name}`,
+      draw_closed: `抽签完成，自动补齐 ${p.auto_assigned} 人`, draw_cancel: '抽签已取消',
+      project_switched: `切换到项目「${p.name}」`, brand_changed: `软件名称改为「${p.app_name}」`,
+    }[type];
+    if (txt) evtBuf.unshift({ ms: Date.now(), text: txt });
+    evtBuf = evtBuf.slice(0, 20);
+    if (type === 'progress' && CS && CS.live_round && CS.live_round.mode !== 'buzz') {
+      const q = CS.questions.find((x) => x.id === CS.live_round.question_id) || {};
+      paintProg({ answered: p.answered, distribution: p.distribution, correct: null, avg_latency_ms: null }, q);
+      $('hOnline').textContent = p.online ?? $('hOnline').textContent;
+      return;
+    }
+    if (type === 'buzz_progress' && CS && CS.live_round) {
+      const row = (CS.rounds || []).find((x) => Number(x.id) === Number(CS.live_round.round_id)) || {};
+      paintBuzzPanel({ buzz: row.buzz || [], deadline_ms: CS.live_round.deadline_ms, phase: 'buzz' });
+      $('hOnline').textContent = p.online ?? $('hOnline').textContent;
+      $('lAnswered').textContent = `${p.entrants} 人抢答`;
+      return;
+    }
+    if (type === 'student_join') { load(true); return; }
+    if (['round_open', 'round_closed', 'buzz_done', 'buzz_reopen', 'lottery_start', 'lottery_win', 'lottery_reset',
+      'adjust', 'announce', 'session_reset', 'settings_changed', 'student_moved', 'rehearse', 'virtual_purged',
+      'file_push', 'file_hide', 'file_delete', 'file_update', 'decks_changed', 'courseware_page', 'courseware_close',
+      'draw_open', 'draw_taken', 'draw_closed', 'draw_cancel', 'groups_changed', 'view_changed', 'qr_changed',
+      'brand_changed', 'project_switched'].includes(type)) {
+      if (type === 'session_reset') { lotteryId = null; editingQ = null; openEditor(0); }
+      if (type === 'project_switched') {
+        lotteryId = null; editingQ = null;
+        $('finalBox').dataset.loaded = '0';
+        $('finalBox').textContent = '点左侧「生成结算报告」';
+        toast(`已切换到项目「${p.name}」，题目与名单都是这个项目的`);
+      }
+      load(true);
+    }
+  };
+  RT.onState = (st) => {
+    if (!CS) return;
+    CS.session = st.session; CS.live_round = st.live_round; CS.progress = st.progress; CS.board = st.board;
+    CS.lottery.winners = st.lottery.winners; CS.lottery.drawing = st.lottery.drawing;
+    paintHead(); paintConsole(); paintLottery();
+  };
+  RT.onLine = (m) => {
+    $('lineTag').textContent = m === 'sse' ? '实时通道正常' : '轮询兜底（2 秒）';
+    $('lineTag').className = 'chip' + (m === 'sse' ? ' on' : ' bad');
+  };
+  RT.onError = (t, e) => toast(`后台渲染异常（${t}）：${e.message}`, true);
+
+  /* ---------- tab 切换 ---------- */
+  [...$('nav').children].forEach((b) => b.onclick = () => {
+    [...$('nav').children].forEach((x) => x.classList.remove('on'));
+    b.classList.add('on');
+    [...document.querySelectorAll('.pane')].forEach((p) => p.classList.remove('on'));
+    $('p-' + b.dataset.p).classList.add('on');
+    if (b.dataset.p === 'settings') settingsLoaded = false, paintSettings();
+  });
+
+  /* ---------- 登录 ---------- */
+  $('passGo').onclick = async () => {
+    $('passErr').textContent = '';
+    const r = await RT.postJSON('/api/coach/login', { pass: $('passIn').value });
+    if (r.status !== 200) return $('passErr').textContent = (r.json && r.json.error) || '登录失败';
+    show($('vGate'), false);
+    await bootIn();
+  };
+  $('passIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('passGo').click(); });
+  $('logout').onclick = async () => { await RT.postJSON('/api/coach/logout', {}); location.reload(); };
+
+  async function bootIn() {
+    await load(true);
+    openEditor(0);
+    settingsLoaded = false; paintSettings();
+    try { await RT.start({ onEvent: RT.onEvent, onState: RT.onState, onLine: RT.onLine }); } catch { $('lineTag').textContent = '读快照需要入场码'; }
+    clearInterval(timerTick);
+    timerTick = setInterval(() => { tickLeft(); }, 200);
+    setInterval(() => load(false), 6000);
+  }
+
+  (async function boot() {
+    const probe = await RT.getJSON('/api/coach/state');
+    if (probe.status === 401) { show($('vGate'), true); $('passIn').focus(); return; }   // 未登录 → 必须把登录框亮出来
+    show($('vGate'), false);
+    await bootIn();
+  })().catch((e) => { show($('vGate'), true); $('passErr').textContent = '连不上服务：' + e.message; });
+</script>
+</body>
+</html>

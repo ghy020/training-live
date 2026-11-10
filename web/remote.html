@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#0b1020">
+<title>讲师遥控器</title>
+<link rel="stylesheet" href="/assets/app.css">
+<style>
+  body { max-width: 640px; margin: 0 auto; padding: 0 14px 40px; -webkit-tap-highlight-color: transparent; }
+  .bar { position: sticky; top: 0; z-index: 20; background: var(--bg); padding: 12px 0 10px; border-bottom: 1px solid var(--line); }
+  .bar .brand { font-size: 14px; color: var(--muted); }
+  .bar .state { font-size: 17px; font-weight: 700; margin-top: 6px; line-height: 1.5; }
+  .bar .nums { display: flex; gap: 14px; font-size: 12px; color: var(--muted); margin-top: 6px; flex-wrap: wrap; }
+  .bar .nums b { color: var(--text); font-size: 15px; }
+  .keyhint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+  .keyhint kbd { background: #0e1428; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; padding: 1px 6px; font-family: inherit; }
+  .lastkey { font-size: 12px; color: var(--muted); }
+  .lastkey b { color: var(--gold); font-size: 15px; }
+
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+  .act { border: 1px solid var(--line); background: var(--panel); border-radius: 14px; padding: 18px 12px;
+    font-size: 17px; font-weight: 700; cursor: pointer; text-align: center; line-height: 1.4; }
+  .act small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); margin-top: 4px; }
+  .act:active { transform: translateY(1px); }
+  .act.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .act.warn { background: var(--warn); border-color: var(--warn); color: #2a1c00; }
+  .act.good { background: var(--good); border-color: var(--good); color: #06251a; }
+  .act.gold { background: var(--gold); border-color: var(--gold); color: #2a1d00; }
+  .act.wide { grid-column: 1 / -1; }
+  .act:disabled { opacity: .4; }
+  .sect { margin-top: 20px; }
+  .sect h3 { font-size: 13px; color: var(--muted); letter-spacing: 1px; margin-bottom: 8px; }
+  .deck { display: flex; gap: 8px; align-items: center; }
+  .deck .now { flex: 1; font-size: 14px; }
+  .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #1d2950;
+    border: 1px solid var(--line); padding: 10px 16px; border-radius: 10px; z-index: 60; max-width: 90vw; font-size: 14px; }
+  .toast.bad { background: #3a1220; border-color: #8a2b40; }
+  .gate { position: fixed; inset: 0; background: var(--bg); z-index: 70; display: flex; align-items: center; justify-content: center; padding: 18px; }
+  .gate .card { width: 100%; max-width: 360px; }
+</style>
+</head>
+<body>
+
+<div class="gate" id="vGate">
+  <div class="card">
+    <h3 style="margin-bottom:6px">讲师遥控器</h3>
+    <p class="muted small" style="margin-bottom:12px">用导师口令登录。登录状态与后台共用，可以手机拿着当遥控、笔记本开着后台。</p>
+    <input class="input" id="passIn" type="password" placeholder="导师口令" autocomplete="current-password">
+    <button class="btn primary big" id="passGo" style="margin-top:10px">连接</button>
+    <div class="err" id="passErr"></div>
+  </div>
+</div>
+
+<div class="bar">
+  <div class="brand"><span data-brand>培训现场互动系统</span> · 遥控器</div>
+  <div class="state" id="state">—</div>
+  <div class="nums">
+    <span>在线 <b id="nOnline">0</b></span>
+    <span>已答 <b id="nAnswered">0</b></span>
+    <span>已推 <b id="nRounds">0</b></span>
+    <span>课件 <b id="nPage">—</b></span>
+    <span id="nRank" class="chip">排名</span>
+  </div>
+  <div class="keyhint">
+    翻页笔：<kbd>PageDown</kbd>/<kbd>→</kbd> 下一页或推题 · <kbd>PageUp</kbd>/<kbd>←</kbd> 上一页 ·
+    <kbd>Enter</kbd> 主行动 · <kbd>Esc</kbd> 收题/停止　<span class="lastkey">最近按键 <b id="lastKey">—</b></span>
+  </div>
+</div>
+
+<div class="sect">
+  <div class="grid">
+    <button class="act primary" data-a="push">推送下一题<small>按题库顺序，未考过的第一题</small></button>
+    <button class="act warn" data-a="buzz">开始抢答<small>抢到的人单独作答</small></button>
+    <button class="act good" data-a="reveal">收题并揭晓<small>Enter 同效</small></button>
+    <button class="act" data-a="finish">选定抢答者<small>停止接收抢答</small></button>
+  </div>
+</div>
+
+<div class="sect">
+  <h3>课件</h3>
+  <div class="deck">
+    <button class="act" style="width:92px" data-a="prev">上一页</button>
+    <div class="now" id="deckName">没有在播的课件</div>
+    <button class="act" style="width:92px" data-a="next">下一页</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <select class="input" id="deckPick" style="flex:1;min-width:160px"></select>
+    <button class="btn sm" data-a="deckOpen">推送这个课件</button>
+    <button class="btn sm" data-a="deckClose">退出课件</button>
+  </div>
+</div>
+
+<div class="sect">
+  <h3>互动环节</h3>
+  <div class="grid">
+    <button class="act gold" data-a="lottery">开始抽奖滚动<small>大屏进入全屏</small></button>
+    <button class="act gold" data-a="drawLot">开奖<small>中奖者自动剔除</small></button>
+    <button class="act" data-a="draw">开始抽签分组<small>按设置的组数均衡分</small></button>
+    <button class="act" data-a="drawClose">收签并定组<small>没点的自动补齐</small></button>
+  </div>
+</div>
+
+<div class="sect">
+  <h3>大屏</h3>
+  <div class="grid">
+    <button class="act" data-a="rank">切换排名公布<small>实时 / 只公布本题 / 不公布</small></button>
+    <button class="act" data-a="final">大屏切结课视图<small>领奖台 + 双榜</small></button>
+    <button class="act good" data-a="qrOn">大屏显示签到码<small>开场让学员扫码进来</small></button>
+    <button class="act" data-a="qrOff">收起签到码<small>回到答题画面</small></button>
+    <button class="act wide" data-a="live">大屏切回实况</button>
+  </div>
+</div>
+
+<div class="sect">
+  <h3>广播</h3>
+  <div class="row">
+    <input class="input" id="annIn" placeholder="例如：还剩 5 分钟" style="flex:1;min-width:180px">
+    <button class="btn primary" data-a="announce">发送</button>
+  </div>
+  <div class="row" style="margin-top:8px">
+    <button class="btn sm" data-quick="还剩 5 分钟，最后一题加分翻倍">剩 5 分钟</button>
+    <button class="btn sm" data-quick="请回到座位，马上开始">回座位</button>
+    <button class="btn sm" data-quick="恭喜获奖小组！">恭喜</button>
+  </div>
+</div>
+
+<script src="/assets/rt.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  const show = (el, on) => el.classList.toggle('hide', !on);
+  let CS = null, lotteryId = null, toastT = null, lastAct = 0;
+
+  function toast(msg, bad) {
+    const el = document.createElement('div');
+    el.className = 'toast up' + (bad ? ' bad' : '');
+    el.textContent = msg;
+    document.body.appendChild(el);
+    setTimeout(() => el.remove(), 2600);
+  }
+  async function load() {
+    const r = await RT.getJSON('/api/coach/state');
+    if (r.status === 401) { show($('vGate'), true); return; }
+    if (r.status !== 200) return toast((r.json && r.json.error) || 'HTTP ' + r.status, true);
+    CS = r.json;
+    show($('vGate'), false);
+    paint();
+  }
+  function paint() {
+    if (!CS) return;
+    RT.applyBrand(CS, '遥控器');
+    const live = CS.live_round;
+    const deck = CS.courseware;
+    $('nOnline').textContent = CS.session.online;
+    $('nRounds').textContent = CS.session.total;
+    $('nAnswered').textContent = live ? (CS.progress ? CS.progress.answered : (live.buzz ? live.buzz.entrants : 0)) : 0;
+    $('nPage').textContent = deck ? `${deck.index + 1}/${deck.total}` : '—';
+    $('deckName').textContent = deck ? `${deck.deck_name} · ${deck.title}` : '没有在播的课件';
+    const modes = { always: '排名：实时公布', reveal: '排名：只公布本题', hidden: '排名：暂不公布' };
+    $('nRank').textContent = modes[CS.public_settings.rank_mode] || '排名';
+    $('nRank').className = 'chip' + (CS.public_settings.rank_mode === 'always' ? ' on' : '');
+    // 状态行按「最近一次讲师动作」显示，别让抽签那行把正在进行的抢答/答题盖掉
+    const stamps = [];
+    if (live) stamps.push({ t: Number(live.deadline_ms - live.open_ms), text: liveText(live) });
+    if (deck) stamps.push({ t: Number(deck.pushed_ms || 0), text: `课件播放中 · ${deck.deck_name} 第 ${deck.index + 1} / ${deck.total} 页` });
+    if (CS.draw) stamps.push({ t: Number(CS.draw.created_ms || 0), text: `抽签进行中 · 已抽 ${CS.draw.state.taken}/${CS.draw.state.total}` });
+    stamps.sort((a, b) => b.t - a.t);
+    $('state').textContent = stamps.length ? stamps[0].text : '空闲 · 可以推题、抢答或抽奖';
+    if (CS.draw && (!stamps.length || stamps[0].t < Number(CS.draw.created_ms || 0))) {
+      // 抽签没赢时，把进度挂在副行，避免讲师以为抽签掉了
+      $('nAnswered').textContent = `${CS.draw.state.taken}/${CS.draw.state.total}`;
+    }
+    // 课件下拉
+    const opts = (CS.decks || []).map((d) => `<option value="${d.id}">${RT.esc(d.name)}（${d.pages} 页）</option>`).join('');
+    $('deckPick').innerHTML = opts || '<option value="">（还没有课件）</option>';
+    if (CS.draw) $('state').textContent = '抽签进行中 · 已抽 ' + CS.draw.state.taken + '/' + CS.draw.state.total;
+  }
+
+  /* ---------- 动作 ---------- */
+  async function doAct(a) {
+    if (a === 'none') return;
+    const now = Date.now();
+    if (now - lastAct < 220) return;          // 翻页笔抖动/长按去重
+    lastAct = now;
+    const live = CS && CS.live_round;
+    const deck = CS && CS.courseware;
+    let r;
+    switch (a) {
+      case 'push': r = await RT.postJSON('/api/coach/next', {}); break;
+      case 'buzz': r = await RT.postJSON('/api/coach/next', { mode: 'buzz' }); break;
+      case 'reveal': case 'stop':
+        r = live ? await RT.postJSON('/api/coach/close', {}) : await RT.postJSON('/api/coach/courseware/close', {});
+        break;
+      case 'finish': r = await RT.postJSON('/api/coach/buzz/finish', {}); break;
+      case 'next':
+        if (deck) r = await RT.postJSON('/api/coach/courseware/page', { delta: 1 });
+        else r = await RT.postJSON('/api/coach/next', {});
+        break;
+      case 'prev':
+        r = deck ? await RT.postJSON('/api/coach/courseware/page', { delta: -1 }) : { status: 200, json: { skipped: '没有在播的课件' } };
+        break;
+      case 'action':
+        if (live && live.mode === 'buzz' && live.phase === 'buzz') r = await RT.postJSON('/api/coach/buzz/finish', {});
+        else if (live) r = await RT.postJSON('/api/coach/close', {});
+        else if (deck) r = await RT.postJSON('/api/coach/courseware/page', { delta: 1 });
+        else r = await RT.postJSON('/api/coach/next', {});
+        break;
+      case 'lottery':
+        r = await RT.postJSON('/api/coach/lottery/start', { prize: '幸运奖', draw_count: 1, pool: 'all' });
+        if (r.status === 200) lotteryId = r.json.lottery_id;
+        break;
+      case 'drawLot':
+        if (!lotteryId) return toast('先点「开始抽奖滚动」', true);
+        r = await RT.postJSON('/api/coach/lottery/draw', { lottery_id: lotteryId });
+        lotteryId = null;
+        break;
+      case 'draw': r = await RT.postJSON('/api/coach/draw/start', {}); break;
+      case 'drawClose': r = await RT.postJSON('/api/coach/draw/close', {}); break;
+      case 'deckOpen': {
+        const id = Number($('deckPick').value);
+        if (!id) return toast('还没有课件，去后台「课件」页新建', true);
+        r = await RT.postJSON('/api/coach/courseware/open', { deck_id: id, page: 0 });
+        break;
+      }
+      case 'deckClose': r = await RT.postJSON('/api/coach/courseware/close', {}); break;
+      case 'rank': {
+        const order = ['always', 'reveal', 'hidden'];
+        const nextMode = order[(order.indexOf((CS.public_settings || {}).rank_mode || 'always') + 1) % 3];
+        r = await RT.postJSON('/api/coach/board-view', { rank_mode: nextMode });
+        break;
+      }
+      case 'final': r = await RT.postJSON('/api/coach/screen', { mode: 'final' }); break;
+      case 'live': r = await RT.postJSON('/api/coach/screen', { mode: 'live' }); break;
+      case 'qrOn': r = await RT.postJSON('/api/coach/qr', { show: true }); break;
+      case 'qrOff': r = await RT.postJSON('/api/coach/qr', { show: false }); break;
+      case 'announce': {
+        const t = $('annIn').value.trim();
+        if (!t) return toast('广播内容不能为空', true);
+        r = await RT.postJSON('/api/coach/announce', { text: t });
+        if (r.status === 200) $('annIn').value = '';
+        break;
+      }
+      default: return;
+    }
+    if (r.status !== 200) toast((r.json && r.json.error) || `失败 HTTP ${r.status}`, true);
+    else if (a === 'announce') toast('已广播');
+    else if (r.json && r.json.at_end) toast('已经是最后一页');
+    await load();
+  }
+
+  [...document.querySelectorAll('[data-a]')].forEach((b) => b.onclick = () => doAct(b.dataset.a));
+  [...document.querySelectorAll('[data-quick]')].forEach((b) => b.onclick = () => {
+    $('annIn').value = b.dataset.quick; doAct('announce');
+  });
+
+  /* ---------- 翻页笔：按键直接映射到动作，映射表来自后台设置 ---------- */
+  function keyAction(ev) {
+    const map = (CS && CS.settings_all && CS.settings_all.remote_map) || {};
+    const k = ev.key;
+    return map[k] || map[k === ' ' ? ' ' : k] || null;
+  }
+  document.addEventListener('keydown', (ev) => {
+    if (ev.target && /INPUT|TEXTAREA|SELECT/.test(ev.target.tagName)) return;
+    if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
+    if (ev.repeat) return;                    // 长按连发只算一次，否则会连推好几题
+    const a = keyAction(ev);
+    $('lastKey').textContent = ev.key === ' ' ? 'Space' : ev.key;
+    if (!a) return;
+    ev.preventDefault();
+    doAct(a);
+  });
+
+  /* ---------- 事件流：别的设备（大屏/后台）一动，这里立刻反映 ---------- */
+  // 只在这些事件上重新拉数据；progress/buzz_progress 每秒都在发，靠它们刷状态会把后台打爆
+  const RELOAD_ON = ['round_open', 'round_closed', 'buzz_done', 'buzz_reopen', 'courseware_page',
+    'courseware_close', 'lottery_start', 'lottery_win', 'draw_open', 'draw_taken', 'draw_closed',
+    'draw_cancel', 'view_changed', 'qr_changed', 'settings_changed', 'project_switched', 'brand_changed',
+    'session_reset', 'decks_changed', 'groups_changed', 'announce'];
+  let reloadT = null;
+  RT.onEvent = (type) => {
+    if (!RELOAD_ON.includes(type)) return;
+    clearTimeout(reloadT);
+    reloadT = setTimeout(() => load().catch(() => { }), 120);
+  };
+  RT.onState = (st) => { CS = st; paint(); };
+  RT.onLine = (m) => { $('lastKey').textContent = m === 'sse' ? '已连接' : '轮询'; };
+
+  $('passGo').onclick = async () => {
+    $('passErr').textContent = '';
+    const r = await RT.postJSON('/api/coach/login', { pass: $('passIn').value });
+    if (r.status !== 200) return $('passErr').textContent = (r.json && r.json.error) || '登录失败';
+    await bootIn();
+  };
+  $('passIn').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('passGo').click(); });
+
+  function liveText(live) {
+    const left = Math.max(0, Math.ceil((live.deadline_ms - RT.now()) / 1000));
+    if (live.mode === 'buzz' && live.phase === 'buzz') return `抢答中 · 第 ${live.seq} 题 · ${left} 秒后自动选定`;
+    if (live.mode === 'buzz') {
+      const lead = live.buzz && live.buzz.leading ? live.buzz.leading.name : '抢答者';
+      return `等待 ${lead} 作答 · 第 ${live.seq} 题`;
+    }
+    return `作答中 · 第 ${live.seq} 题 · ${left} 秒`;
+  }
+
+  async function bootIn() {
+    await load();
+    try { await RT.start({ onEvent: RT.onEvent, onState: RT.onState, onLine: RT.onLine }); } catch { }
+    setInterval(() => { paint(); }, 500);      // 只刷倒计时，不重拉数据
+  }
+  (async function boot() {
+    const probe = await RT.getJSON('/api/coach/state');
+    if (probe.status !== 401) await bootIn();
+    else $('passIn').focus();
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>培训现场互动系统 · 入口</title>
+<link rel="stylesheet" href="/assets/app.css">
+<style>
+  .wrap { max-width: 1080px; margin: 0 auto; padding: 40px 22px 60px; }
+  .hero h1 { font-size: 34px; }
+  .hero p { color: var(--muted); max-width: 720px; line-height: 1.8; margin: 12px 0 0; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; margin-top: 28px; }
+  .role { display: block; text-decoration: none; color: inherit; padding: 22px; }
+  .role:hover { border-color: var(--accent); }
+  .role .tag { font-size: 12px; letter-spacing: 2px; color: var(--muted); }
+  .role h2 { font-size: 21px; margin: 8px 0 10px; }
+  .role ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; line-height: 1.9; }
+  .role .go { margin-top: 14px; color: var(--accent); font-weight: 700; font-size: 14px; }
+  .qr { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: center; }
+  .qr img { background: #fff; border-radius: 12px; padding: 8px; }
+  .url { font-size: 19px; font-weight: 700; word-break: break-all; }
+  .steps { margin-top: 30px; }
+  .steps ol { color: var(--muted); line-height: 2; padding-left: 20px; }
+  .steps b { color: var(--text); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="hero">
+    <h1 id="title">培训现场互动系统</h1>
+    <p>导师在后台推选择题或抢答题，学员用手机作答，前台数据大屏实时出分布、排名与抢答战况；中间穿插多轮抽奖与抽签分组，课件与资料可以同步推送到每个人手机，结课时按积分和互动积极度出个人榜与小组榜。按培训项目隔离，开新课就是一个干净的新项目。</p>
+  </div>
+
+  <div class="grid">
+    <a class="card role" href="/student">
+      <div class="tag">ROLE 01</div>
+      <h2>用户端 · 被培训人</h2>
+      <ul>
+        <li>姓名 + 手机尾号登录，锁定学员身份</li>
+        <li>选择题限时作答，支持多选与判断</li>
+        <li>抢答按钮：按「看到→点下去」的反应时间排名</li>
+        <li>抽签分组、中奖弹窗、资料下载、课件同步</li>
+      </ul>
+      <div class="go">进入学员端 →</div>
+    </a>
+
+    <a class="card role" href="/coach">
+      <div class="tag">ROLE 02</div>
+      <h2>导师端 · 系统后台</h2>
+      <ul>
+        <li>题库管理与文本批量导入</li>
+        <li>一键推题 / 抢答 / 收题 / 抽奖 / 抽签分组</li>
+        <li>资料上传推送、HTML 课件同步翻页</li>
+        <li>项目制隔离、排名公布开关、结课结算导出</li>
+      </ul>
+      <div class="go">进入导师后台 →</div>
+    </a>
+
+    <a class="card role" href="/board">
+      <div class="tag">ROLE 03</div>
+      <h2>前台端 · 数据大屏</h2>
+      <ul>
+        <li>题目与选项分布实时柱状</li>
+        <li>抢答战况、抽签翻牌、课件同屏</li>
+        <li>个人榜 + 小组榜双榜（可按需不公布）</li>
+        <li>全屏抽奖：滚名、倒计时、彩带与音效</li>
+      </ul>
+      <div class="go">进入数据大屏 →</div>
+    </a>
+
+    <a class="card role" href="/remote">
+      <div class="tag">ROLE 04</div>
+      <h2>讲师遥控器</h2>
+      <ul>
+        <li>手机或平板上就能推题、开奖、收题</li>
+        <li>支持翻页笔按键：PageDown / Enter / Esc</li>
+        <li>大屏视图与排名公布一键切换</li>
+        <li>与后台共用登录态，可两台设备同时用</li>
+      </ul>
+      <div class="go">进入遥控器 →</div>
+    </a>
+  </div>
+
+  <div class="card steps">
+    <h3>学员扫码入口<span class="sub">现场投屏时把这张二维码放到大屏旁边，或直接用链接</span></h3>
+    <div class="qr">
+      <img id="qr" alt="学员端二维码" width="188" height="188">
+      <div>
+        <div class="url" id="studentUrl">—</div>
+        <div class="row" style="margin-top:14px">
+          <button class="btn sm" id="copy">复制学员端链接</button>
+          <span class="chip" id="codeHint">入场码：由讲师提供</span>
+          <span class="chip" id="lineHint">连接：检测中</span>
+        </div>
+        <p class="muted small" style="line-height:1.9;margin-top:12px">
+          登录需要 <b style="color:var(--text)">姓名 + 手机尾号后 4 位 + 本场次入场码</b>。
+          同名同尾号视为同一人，中途退出重进不会丢分数。
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="card steps">
+    <h3>讲师开播检查清单</h3>
+    <ol>
+      <li>先在「⑧ 项目」里建好本场培训的项目——新项目不会有以前任何题目与学员。</li>
+      <li>「⑨ 设置」里改<b>软件名称</b>（四个页面标题同步）、场次标题、<b>入场码</b>；初始导师口令是 <b>1234</b>，请尽快改掉。</li>
+      <li>「② 题库」核对题目与正确答案，或用文本粘贴批量导入自己的题。</li>
+      <li>要用课件：「③ 资料与课件」上传或粘贴 HTML，推送后学员端与大屏同步翻页；翻页笔在 <b>/remote</b> 直接按键控制。</li>
+      <li>开场时点控制台的「大屏显示签到码」，学员扫码即进入登录页（入场码自动带入）；服务器在内网/NAT 后面，先在旁边填好<b>对外地址</b>，否则学员扫出来也打不开。</li>
+      <li>控制台先推一道题走一遍：学员端是否收到 → 大屏分布是否跳动 → 收题是否两端同时揭晓。</li>
+      <li>想中途不公布排名：控制台「大屏展示控制」切成「不公布」，服务端会直接停止下发榜单数据。</li>
+      <li>要一个人先排练：用「⑨ 设置 → 排练模式」造虚拟学员，结束后一键清除，不污染真实成绩。</li>
+      <li>结课时看「⑦ 结算导出」，确认对平自检绿灯，再下载 CSV 留档。</li>
+    </ol>
+  </div>
+</div>
+
+<script src="/assets/rt.js"></script>
+<script src="/assets/qr-vendor.js"></script>
+<script src="/assets/qr.js"></script>
+<script>
+  let QR_TARGET = location.origin + '/student';
+  document.getElementById('studentUrl').textContent = QR_TARGET;
+
+  // 二维码一律本地生成：这台服务器可能没有公网出口，走 CDN 会直接白屏
+  function drawQr(url) {
+    QR_TARGET = url || QR_TARGET;
+    document.getElementById('studentUrl').textContent = QR_TARGET;
+    const img = document.getElementById('qr');
+    if (!window.QR) { if (img) img.remove(); return; }
+    const canvas = document.createElement('canvas');
+    canvas.id = 'qr'; canvas.width = 240; canvas.height = 240;
+    canvas.style.cssText = 'background:#fff;border-radius:12px;padding:8px;width:188px;height:188px';
+    const okDraw = QR.render(canvas, QR_TARGET, { ecLevel: 'M', scale: 6 });
+    if (img && img.parentNode) img.replaceWith(okDraw ? canvas : img);
+    else if (okDraw) $('qrBox') && $('qrBox').appendChild(canvas);
+    if (!okDraw && img) img.remove();   // 画不出来就只留明文链接，不留破图
+  }
+
+  document.getElementById('copy').onclick = async (ev) => {
+    try { await navigator.clipboard.writeText(QR_TARGET); ev.target.textContent = '已复制 ✓'; }
+    catch { prompt('手动复制这个链接：', QR_TARGET); }
+    setTimeout(() => { ev.target.textContent = '复制学员端链接'; }, 1800);
+  };
+
+  RT.onLine = (m) => {
+    const el = document.getElementById('lineHint');
+    el.classList.toggle('on', m === 'sse');
+    el.textContent = (m === 'sse' ? '实时通道：正常' : '实时通道：轮询兜底');
+  };
+  // 入口页只读统计；带入场码才拿得到汇总数字
+  RT.onState = (st) => {
+    RT.applyBrand(st, '入口');
+    document.getElementById('title').textContent = st.public_settings.title;
+    document.getElementById('codeHint').textContent =
+      st.public_settings.access_code_required ? '入场码：已开启（向讲师确认）' : '入场码：未开启（任何人可进）';
+    document.getElementById('lineHint').textContent =
+      `项目「${st.brand.project.name}」· 在场 ${st.session.students} · 在线 ${st.session.online} · 已推 ${st.session.total} 题`;
+    // 用后端推断/配置的对外地址画二维码：本机 location.origin 在 NAT 后面时学员扫了打不开
+    if (st.qr && st.qr.url) drawQr(st.qr.url);
+  };
+  RT.start({}).catch(() => {
+    document.getElementById('lineHint').textContent = '入场码保护，统计数据需带入场码查看';
+  });
+</script>
+</body>
+</html>

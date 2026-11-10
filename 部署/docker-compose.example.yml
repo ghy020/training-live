@@ -1,0 +1,35 @@
+# 培训现场互动系统 · docker-compose 样例
+# 放在源码根目录旁使用：docker compose -f 部署/docker-compose.example.yml up -d
+# 构建上下文指向源码根目录（..），这样 COPY server.js/lib/web 才找得到文件
+
+services:
+  training-live:
+    build:
+      context: ..
+      dockerfile: 部署/Dockerfile
+    image: training-live:latest
+    container_name: training-live
+    restart: unless-stopped
+    ports:
+      - "80:80"
+    environment:
+      PORT: "80"
+      HOST: "0.0.0.0"
+      DATA_DIR: "/app/data"
+      MAX_UPLOAD_MB: "30"
+      # 仅首次创建数据库时生效，之后以数据库内的值为准
+      ACCESS_CODE: "2468"
+      COACH_PASS: "请改成团队自管口令"
+      SESSION_TITLE: "AI 能力培训 · 现场互动"
+    volumes:
+      - tl-data:/app/data
+    healthcheck:
+      # 用容器自带的 node 探活，不依赖 curl/wget 是否安装
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1/api/state').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  tl-data:
