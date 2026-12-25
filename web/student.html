@@ -10,16 +10,13 @@
   body { max-width: 560px; margin: 0 auto; padding: 0 14px 34px; }
   .top { position: sticky; top: 0; z-index: 20; background: var(--bg); padding: 14px 0 10px; border-bottom: 1px solid var(--line); }
   .top .who { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--muted); }
-  .top .nums { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+  .top .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
   .num-box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 8px 6px; text-align: center; }
   .num-box b { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
   .num-box span { font-size: 11px; color: var(--muted); }
   .login { margin-top: 26px; }
   .login h1 { font-size: 24px; }
   .login p { color: var(--muted); line-height: 1.8; font-size: 14px; }
-  .groups { display: grid; grid-template-columns: repeat(auto-fit, minmax(88px, 1fr)); gap: 8px; }
-  .gbtn { border: 1px solid var(--line); background: #0e1428; border-radius: 10px; padding: 12px 6px; cursor: pointer; font-weight: 700; }
-  .gbtn.on { border-color: var(--accent); background: var(--accent-soft); color: #fff; }
   .tail input { letter-spacing: 6px; text-align: center; font-size: 20px; }
 
   .qcard { margin-top: 16px; }
@@ -67,12 +64,6 @@
   .race-row.lead { color: var(--gold); }
   .race-row.bad { color: var(--muted); text-decoration: line-through; }
 
-  /* 抽签 */
-  .draw { margin-top: 16px; padding: 22px 16px; border-radius: var(--r); border: 1px solid var(--gold);
-    background: #241d08; text-align: center; }
-  .drawBtn { width: 100%; margin-top: 14px; border: 0; border-radius: 16px; padding: 24px 10px;
-    font-size: 22px; font-weight: 900; background: var(--gold); color: #2a1d00; cursor: pointer; }
-  .drawDone { font-size: 26px; font-weight: 900; color: var(--gold); margin-top: 10px; }
 
   /* 课件 */
   .cw { margin-top: 16px; }
@@ -117,10 +108,6 @@
     <label>手机尾号（后 4 位）</label>
     <div class="tail"><input class="input" id="fTail" inputmode="numeric" maxlength="4" placeholder="••••"></div>
   </div>
-  <div class="field">
-    <label>我所在的小组<span style="color:var(--muted);font-weight:400">（选填，讲师可能稍后用抽签分组）</span></label>
-    <div class="groups" id="fGroups"></div>
-  </div>
   <div class="field" id="fCodeWrap">
     <label>本场次入场码</label>
     <input class="input" id="fCode" inputmode="numeric" maxlength="8" placeholder="向讲师确认">
@@ -135,24 +122,14 @@
   <div class="top">
     <div class="who">
       <strong id="myName" style="color:var(--text);font-size:15px">—</strong>
-      <span id="myGroup" class="chip">—</span>
       <span class="spacer"></span>
       <span id="lineTag" class="chip">连接中</span>
     </div>
     <div class="nums">
       <div class="num-box"><b id="myTotal">0</b><span>我的积分</span></div>
       <div class="num-box"><b id="myRank">—</b><span>全场排名</span></div>
-      <div class="num-box"><b id="myGroupRank">—</b><span>组内排名</span></div>
       <div class="num-box"><b id="myEngage">0</b><span>互动指数</span></div>
     </div>
-  </div>
-
-  <!-- 抽签（优先级最高：分组决定后面所有排名） -->
-  <div class="draw hide" id="cDraw">
-    <div class="chip gold">讲师发起了抽签分组</div>
-    <div style="margin-top:10px;font-size:15px;line-height:1.7" id="drawHint">点下面的按钮领一支签，各组人数已由系统按均衡分配，先后顺序不影响结果。</div>
-    <button class="drawBtn" id="drawBtn">我要抽签</button>
-    <div class="drawDone hide" id="drawDone"></div>
   </div>
 
   <!-- 课件同步 -->
@@ -172,7 +149,6 @@
     <h2><span class="dot pulse"></span>等待导师推题</h2>
     <div class="muted small">已推 <b id="roundsDone">0</b> 题 · 在线 <b id="onlineN">0</b> 人 · 收到题目会自动切换</div>
     <div class="mini">
-      <div>组内均分：<b id="myGroupAvg">0</b></div>
       <div>我的答题数：<b id="myAnswered">0</b></div>
       <div>连对次数：<b id="myStreak">0</b></div>
       <div>中奖次数：<b id="myPrizes">0</b></div>
@@ -239,10 +215,6 @@
     <h3>个人榜 TOP 10<span class="sub" id="lbPersonalSub">按总分</span></h3>
     <div id="lbPersonal"></div>
   </div>
-  <div class="lb card" id="lbGroupCard">
-    <h3>小组榜<span class="sub">组内成员总分之和</span></h3>
-    <div id="lbGroup"></div>
-  </div>
   <div class="hidden-note hide" id="rankHidden">
     讲师设置了<b style="color:var(--text)">暂不公布排名</b><br>
     你自己的积分仍在上方累计，结课时会统一公布
@@ -266,8 +238,8 @@
   const $ = (id) => document.getElementById(id);
   const show = (el, on) => el.classList.toggle('hide', !on);
   let ST = null, live = null, picked = new Set(), submitted = null;
-  let timerId = null, joined = false, groupPicked = null, toastT = null;
-  let buzzShownAt = 0, buzzClicked = null, myDrawGroup = null;
+  let timerId = null, joined = false, toastT = null;
+  let buzzShownAt = 0, buzzClicked = null;
 
   function toast(t) {
     const el = document.createElement('div');
@@ -285,7 +257,6 @@
     show($('vApp'), !!st.my);
     show($('vCode'), false);
     if (!st.my) {
-      renderGroups(st.public_settings.groups);
       // 扫码进来时 URL 已带入场码：不用再填一遍，只填姓名和尾号
       const preFilled = !!RT.code && st.public_settings.access_code_required;
       show($('fCodeWrap'), st.public_settings.access_code_required && !preFilled);
@@ -298,7 +269,6 @@
     paintBoard();
     paintCourseware(st.courseware);
     paintFiles(st.files);
-    paintDraw(st.draw);
     const cur = st.live_round;
     if (cur && (!live || live.round_id !== cur.round_id)) {
       if (cur.mode === 'buzz') startBuzz(cur); else startQuiz(cur);
@@ -308,30 +278,14 @@
     paintMarquee();
   }
 
-  function renderGroups(list) {
-    // 小组非必填：很多场次是讲师现场抽签分组，登录时先选「暂不分组」
-    const btns = ['<button class="gbtn on" data-g="">暂不分组</button>']
-      .concat((list || []).map((g) => `<button class="gbtn" data-g="${RT.esc(g)}">${RT.esc(g)}</button>`));
-    $('fGroups').innerHTML = btns.join('');
-    [...$('fGroups').children].forEach((b) => b.onclick = () => {
-      [...$('fGroups').children].forEach((x) => x.classList.remove('on'));
-      b.classList.add('on'); groupPicked = b.dataset.g;
-    });
-    if (groupPicked == null) groupPicked = '';      // 默认未分组，不再强行选中第一个组
-  }
-
   function paintMe() {
     const m = ST.my; if (!m) return;
     $('myName').textContent = m.name;
-    $('myGroup').textContent = m.group_name;
     $('myTotal').textContent = m.total;
     $('myRank').textContent = m.rank ? '#' + m.rank : '—';
-    $('myGroupRank').textContent = m.group_rank ? '#' + m.group_rank : '—';
     $('myEngage').textContent = m.engagement;
     $('onlineN').textContent = ST.session.online;
     $('roundsDone').textContent = ST.session.closed;
-    const g = (ST.board.groups || []).find((x) => x.group_name === m.group_name);
-    $('myGroupAvg').textContent = g ? g.per_capita : '—';
     $('myAnswered').textContent = m.answered;
     $('myStreak').textContent = (m.last_result && m.last_result.is_correct) ? m.last_result.streak : 0;
     $('myPrizes').textContent = (ST.lottery.winners || []).filter((w) => w.student_id === m.id).length;
@@ -342,19 +296,16 @@
     const hidden = (ST.board.mode || 'always') === 'hidden';
     show($('rankHidden'), hidden);
     show($('lbPersonalCard'), !hidden);
-    show($('lbGroupCard'), !hidden && (ST.board.groups || []).length > 1);
     if (hidden) return;
     const me = ST.my ? ST.my.id : null;
     $('lbPersonalSub').textContent = ST.board.mode === 'reveal' ? '只在每题揭晓后更新' : '按总分';
     $('lbPersonal').innerHTML = rankRows((ST.board.individuals || []).slice(0, 10), me, (r) => r.total);
-    $('lbGroup').innerHTML = rankRows(ST.board.groups, null, (r) => `${r.total} 分`, (r) =>
-      `<span class="chip">${r.members} 人</span> <span class="chip">参与 ${r.participate_pct}%</span>`);
   }
   function rankRows(rows, meId, right, extra) {
     if (!rows || !rows.length) return '<div class="muted small">还没有数据，答题后自动上榜</div>';
     return rows.map((r, i) => `<div class="rank-row top${i + 1}${r.id === meId ? ' me' : ''}">
         <span class="no">${r.rank || i + 1}</span>
-        <span class="who">${RT.esc(r.name)}${r.group_name ? ` <span class="muted small">${RT.esc(r.group_name)}</span>` : ''}
+        <span class="who">${RT.esc(r.name)}
           ${extra ? `<div class="small muted">${extra(r)}</div>` : ''}</span>
         <span class="pts">${right(r)}</span>
       </div>`).join('');
@@ -591,42 +542,6 @@
     return (n / 1048576).toFixed(1) + ' MB';
   }
 
-  /* ---------- 抽签 ---------- */
-  function paintDraw(d) {
-    if (!d) { show($('cDraw'), false); return; }
-    const mine = ST.my && d.state.groups.some((g) => g.members.some((m) => m.student_id === ST.my.id));
-    show($('cDraw'), true);
-    if (mine && myDrawGroup) {
-      show($('drawBtn'), false);
-      show($('drawDone'), true);
-      $('drawDone').textContent = `你被分到 ${myDrawGroup}`;
-      $('drawHint').textContent = `共 ${d.state.total} 人参与，已抽 ${d.state.taken} 人。`;
-    } else {
-      show($('drawBtn'), true); show($('drawDone'), false);
-      $('drawBtn').disabled = false;
-      $('drawHint').innerHTML = `共 <b>${d.state.total}</b> 人分 <b>${d.group_count}</b> 组，剩余 <b>${d.remaining || d.state.remaining}</b> 支签。` +
-        '签池由系统预先按均衡人数打乱，先后点击不影响结果。';
-    }
-  }
-  $('drawBtn').onclick = async () => {
-    if (!ST.draw) return;
-    $('drawBtn').disabled = true;
-    $('drawBtn').textContent = '抽签中…';
-    const r = await RT.postJSON('/api/draw', { session_id: ST.draw.session_id });
-    if (r.status !== 200) {
-      $('drawBtn').textContent = '我要抽签'; $('drawBtn').disabled = false;
-      toast((r.json && r.json.error) || '抽签失败', true);
-      return;
-    }
-    myDrawGroup = r.json.group_name;
-    $('drawBtn').textContent = '已抽到';
-    show($('drawBtn'), false); show($('drawDone'), true);
-    $('drawDone').textContent = `你被分到 ${myDrawGroup}`;
-    if (navigator.vibrate) navigator.vibrate([60, 40, 60]);
-    await RT.state().catch(() => { });
-    toast(`🎲 你被分到 ${myDrawGroup}`);
-  };
-
   /* ---------- 事件流 ---------- */
   RT.onEvent = (type, p) => {
     if (!ST) return;
@@ -688,26 +603,6 @@
     if (type === 'file_hide' || type === 'file_delete') {
       ST.files = (ST.files || []).filter((f) => f.id !== p.file_id); paintFiles(ST.files); return;
     }
-    if (type === 'draw_open') {
-      myDrawGroup = null; ST.draw = { session_id: p.session_id, group_count: p.group_count, remaining: p.total,
-        state: { total: p.total, taken: 0, remaining: p.total, groups: (p.sizes || []).map((s) => ({ group_name: s.group_name, members: [] })) } };
-      paintDraw(ST.draw); window.scrollTo({ top: 0, behavior: 'smooth' }); toast('🎲 讲师发起了抽签分组');
-      return;
-    }
-    if (type === 'draw_taken') {
-      if (!ST.draw) return;
-      ST.draw.state = p.state; ST.draw.remaining = p.remaining;
-      if (p.student_id === ST.my.id) myDrawGroup = p.group_name;
-      paintDraw(ST.draw); paintMarquee(`🎲 ${p.name} → ${p.group_name}`);
-      return;
-    }
-    if (type === 'draw_closed' || type === 'draw_cancel') {
-      if (p.state) { ST.draw = { ...ST.draw, state: p.state }; paintDraw(ST.draw); }
-      else show($('cDraw'), false);
-      if (type === 'draw_closed') toast('分组已确定');
-      RT.state().catch(() => { });
-      return;
-    }
     if (type === 'view_changed') { ST.board = p.board; paintBoard(); toast(p.rank_mode === 'always' ? '排名已公布' : '排名暂不公布'); return; }
     if (type === 'lottery_win') {
       const mine = (p.winners || []).find((w) => ST.my && w.student_id === ST.my.id);
@@ -730,7 +625,7 @@
     if (type === 'announce') { ST.announcements.unshift({ text: p.text, ms: p.ms }); paintMarquee(); toast('📣 ' + p.text); return; }
     if (type === 'brand_changed') { RT.applyBrand({ brand: { app_name: p.app_name } }, '学员端'); return; }
     if (type === 'project_switched') {
-      endRoundView(); show($('cCourseware'), false); show($('cDraw'), false);
+      endRoundView(); show($('cCourseware'), false);
       toast(`讲师切换到项目「${p.name}」，本页将刷新`);
       setTimeout(() => location.reload(), 1200);
       return;
@@ -760,7 +655,7 @@
     if (tail.length !== 4) return $('loginErr').textContent = '手机尾号要填满 4 位数字';
     $('loginErr').textContent = '';
     $('loginGo').disabled = true; $('loginGo').textContent = '登录中…';
-    const r = await RT.postJSON('/api/login', { name, tail, group: groupPicked, code });
+    const r = await RT.postJSON('/api/login', { name, tail, code });
     $('loginGo').disabled = false; $('loginGo').textContent = '开始答题';
     if (r.status !== 200) return $('loginErr').textContent = (r.json && r.json.error) || '登录失败';
     RT.code = code;

@@ -19,20 +19,13 @@
   .ring .n.low { color: var(--bad); }
   .ring .lb { font-size: 13px; color: var(--muted); text-align: right; }
 
-  main { flex: 1; display: grid; grid-template-columns: 1.05fr 2fr 1.15fr; gap: 14px; min-height: 0; }
+  main { flex: 1; display: grid; grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr); gap: 14px; min-height: 0; }
   section { background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); padding: 16px 18px; display: flex; flex-direction: column; min-height: 0; }
   section > h2 { font-size: 16px; color: var(--muted); letter-spacing: 1px; margin-bottom: 12px; flex: none; }
   .scroll { overflow: auto; min-height: 0; flex: 1; }
   .placeholder { margin: auto; text-align: center; color: var(--muted); font-size: 15px; line-height: 2; }
   .placeholder b { color: var(--text); font-size: 20px; }
 
-  .g-row { padding: 10px 0; border-bottom: 1px solid #1c2545; }
-  .g-row .l { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
-  .g-row .l b { font-size: 19px; }
-  .g-row .l .p { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
-  .g-bar { height: 14px; border-radius: 7px; background: #0e1428; overflow: hidden; }
-  .g-bar > i { display: block; height: 100%; border-radius: 7px; transition: width .6s cubic-bezier(.2,.8,.2,1); }
-  .g-row .meta { font-size: 12px; color: var(--muted); margin-top: 5px; display: flex; gap: 10px; flex-wrap: wrap; }
 
   .q-tag { display: flex; gap: 10px; align-items: center; font-size: 14px; color: var(--muted); flex: none; }
   .q-stem { font-size: 34px; line-height: 1.5; font-weight: 800; margin: 14px 0 18px; }
@@ -75,17 +68,6 @@
   .race-item .nm { font-size: 20px; font-weight: 700; }
   .race-item .ms { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
   .race-item .ms small { font-size: 12px; color: var(--muted); margin-left: 4px; }
-
-  /* 抽签 */
-  .draw-stage { flex: 1; display: flex; flex-direction: column; min-height: 0; }
-  .draw-head { text-align: center; font-size: 26px; font-weight: 800; margin-bottom: 6px; }
-  .draw-sub { text-align: center; color: var(--muted); font-size: 14px; margin-bottom: 14px; }
-  .draw-cols { display: grid; gap: 10px; flex: 1; min-height: 0; overflow: auto; }
-  .draw-col { background: #101838; border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
-  .draw-col h4 { font-size: 16px; margin-bottom: 8px; display: flex; justify-content: space-between; }
-  .draw-col h4 span { color: var(--muted); font-weight: 400; font-size: 12px; }
-  .draw-col .m { font-size: 15px; padding: 5px 0; border-bottom: 1px dashed #1c2545; animation: pop .3s ease; }
-  .draw-spin { font-size: 96px; font-weight: 900; text-align: center; color: var(--gold); min-height: 120px; }
 
   /* 课件 */
   .cw-stage { flex: 1; display: flex; flex-direction: column; min-height: 0; }
@@ -158,12 +140,6 @@
 </header>
 
 <main>
-  <section>
-    <h2 id="groupHead">小组榜 · 组内成员总分之和</h2>
-    <div class="scroll" id="groups"></div>
-    <div class="placeholder hide" id="groupsHidden"><b>排名暂不公布</b><br>讲师设置了「不公布总榜」<br>结课时会统一揭晓</div>
-  </section>
-
   <section class="center" id="center">
     <div class="idle" id="idleView">
       <div class="placeholder"><div class="big" style="font-size:44px;color:var(--text);font-weight:800;margin-bottom:12px">等待导师推题</div>
@@ -204,13 +180,6 @@
       <div class="race-list" id="bRace"></div>
     </div>
 
-    <!-- 抽签 -->
-    <div id="drawView" class="draw-stage hide">
-      <div class="draw-head" id="dHead">抽签分组</div>
-      <div class="draw-sub" id="dSub">—</div>
-      <div class="draw-spin" id="dSpin">🎲</div>
-      <div class="draw-cols" id="dCols"></div>
-    </div>
 
     <!-- 课件 -->
     <div id="cwView" class="cw-stage hide">
@@ -248,9 +217,8 @@
 <div class="final hide" id="final">
   <div class="row"><h2 id="fTitle">结课排名</h2><span class="spacer"></span><button class="btn sm" id="finalExit">回到实况</button></div>
   <div class="podium" id="fPodium"></div>
-  <div style="display:grid;grid-template-columns:1.3fr 1fr;gap:18px;min-height:0;flex:1">
+  <div style="display:grid;grid-template-columns:minmax(0, 1fr);gap:18px;min-height:0;flex:1">
     <div class="card" style="overflow:auto"><h3>个人榜</h3><div id="fPersonal"></div></div>
-    <div class="card" style="overflow:auto"><h3>小组榜</h3><div id="fGroups"></div></div>
   </div>
 </div>
 
@@ -286,10 +254,10 @@
   const $ = (id) => document.getElementById(id);
   const show = (el, on) => el.classList.toggle('hide', !on);
   let ST = null, live = null, revealed = false, tickTimer = null;
-  let rollerTimer = null, hideLotteryT = null, drawNames = [];
+  let rollerTimer = null, hideLotteryT = null;
 
   /* ---------- 中心视图互斥 ---------- */
-  const VIEWS = ['idleView', 'quizView', 'buzzView', 'drawView', 'cwView'];
+  const VIEWS = ['idleView', 'quizView', 'buzzView', 'cwView'];
   function onlyView(name) {
     VIEWS.forEach((v) => show($(v), v === name));
     if (name !== 'quizView' && name !== 'buzzView') { clearInterval(tickTimer); tickTimer = null; }
@@ -323,16 +291,14 @@
 
   /* ---------- 中心区视图仲裁 ---------- */
   /**
-   * 答题/抢答、课件、抽签三种全屏内容会互相冲突。
+   * 答题/抢答、课件两种全屏内容会互相冲突。
    * 规则：最近一次讲师动作赢（用各自的时间戳比），而不是「谁最后被画出来谁赢」——
-   * 否则抽签面板会把刚推的课件盖掉。
    */
   function syncCenter() {
     if (!ST) return;
     const cands = [];
     if (ST.live_round) cands.push({ v: ST.live_round.mode === 'buzz' ? 'buzzView' : 'quizView', t: Number(ST.live_round.pushed_ms) });
     if (ST.courseware) cands.push({ v: 'cwView', t: Number(ST.courseware.pushed_ms || 0) });
-    if (ST.draw) cands.push({ v: 'drawView', t: Number(ST.draw.created_ms || 0) });
     cands.sort((a, b) => b.t - a.t);
     const win = cands.length ? cands[0].v : 'idleView';
     if (win !== 'quizView' && win !== 'buzzView') {
@@ -350,7 +316,6 @@
       return;
     }
     if (win === 'cwView') { onlyView('cwView'); fillCw(ST.courseware); return; }
-    if (win === 'drawView') { onlyView('drawView'); fillDraw(ST.draw); return; }
     onlyView('idleView');
     $('ringLabel').textContent = '等待推题';
     $('ringN').textContent = '—';
@@ -368,7 +333,6 @@
     $('sStudents').textContent = st.session.students;
     $('sOnline').textContent = st.session.online;
     $('sRounds').textContent = st.session.total;
-    paintGroups(st.board);
     paintPersonal(st.board);
     paintMarquee();
     paintQr();
@@ -377,23 +341,6 @@
 
   /** 排名可见性：服务端已经不下发数据，这里只负责换成占位说明 */
   function rankHidden() { return (ST && ST.board && ST.board.mode) === 'hidden'; }
-  function paintGroups(board) {
-    const hidden = rankHidden();
-    show($('groupsHidden'), hidden); show($('groups'), !hidden);
-    $('groupHead').textContent = hidden ? '小组榜' :
-      (board.mode === 'reveal' ? '小组榜 · 每题揭晓后更新' : '小组榜 · 组内成员总分之和');
-    if (hidden) return;
-    const rows = board.groups || [];
-    if (!rows.length) return $('groups').innerHTML = '<div class="muted small">还没有分组数据</div>';
-    const max = Math.max(1, ...rows.map((r) => r.total));
-    const colors = ['#3d7bff', '#21c98a', '#ffb020', '#ff5c7a', '#9b6bff', '#22b8cf'];
-    $('groups').innerHTML = rows.map((r, i) => `<div class="g-row">
-        <div class="l"><b>${RT.esc(r.group_name)}<span class="muted" style="font-size:12px;font-weight:400"> 第${r.rank}名</span></b>
-          <span class="p">${r.total}</span></div>
-        <div class="g-bar"><i style="width:${Math.round(r.total / max * 100)}%;background:${colors[i % colors.length]}"></i></div>
-        <div class="meta"><span>${r.members} 人</span><span>人均 ${r.per_capita}</span><span>参与 ${r.participate_pct}%</span><span>正确率 ${r.accuracy}%</span><span>互动 ${r.engagement}</span></div>
-      </div>`).join('');
-  }
   function paintPersonal(board) {
     const hidden = rankHidden();
     show($('personHidden'), hidden); show($('personal'), !hidden);
@@ -402,7 +349,7 @@
     if (!rows.length) return $('personal').innerHTML = '<div class="muted small">答题后自动上榜</div>';
     $('personal').innerHTML = rows.slice(0, 15).map((r, i) => `<div class="p-row t${i + 1}" data-id="${r.id}">
         <span class="no">${r.rank}</span>
-        <span><div class="nm">${RT.esc(r.name)}</div><div class="g">${RT.esc(r.group_name || '未分组')} · 答 ${r.answered} · 对 ${r.correct} · 连对 ${r.best_streak}</div></span>
+        <span><div class="nm">${RT.esc(r.name)}</div><div class="g">答 ${r.answered} · 对 ${r.correct} · 连对 ${r.best_streak}</div></span>
         <span class="sc">${r.total}</span>
       </div>`).join('');
   }
@@ -410,7 +357,7 @@
     const parts = [];
     if (extra) parts.push(extra);
     (ST?.announcements || []).forEach((a) => parts.push('📣 ' + a.text));
-    (ST?.lottery?.winners || []).slice(0, 6).forEach((w) => parts.push(`🎁 ${w.name}（${w.group_name || '未分组'}）中奖：${w.prize}`));
+    (ST?.lottery?.winners || []).slice(0, 6).forEach((w) => parts.push(`🎁 ${w.name}中奖：${w.prize}`));
     if (!rankHidden()) (ST?.board?.individuals || []).slice(0, 3).forEach((r, i) => parts.push(`👑 ${i + 1}. ${r.name} ${r.total} 分`));
     if (!parts.length) parts.push('欢迎来到培训现场 · 请先在手机上完成登录');
     const line = parts.join('　　·　　');
@@ -535,36 +482,6 @@
     }
   }
 
-  /* ---------- 抽签 ---------- */
-  function fillDraw(d) {
-    if (!d) return;
-    const st = d.state;
-    $('dHead').textContent = `抽签分组 · ${st.total} 人分 ${d.group_count} 组`;
-    $('dSub').textContent = st.remaining > 0
-      ? `已抽 ${st.taken} 人 · 还剩 ${st.remaining} 支签 · 各组人数已由系统均衡分配`
-      : `全部 ${st.total} 人已抽完 · 点后台「收签」确定分组`;
-    const cols = Math.min(st.groups.length, 6);
-    $('dCols').style.gridTemplateColumns = `repeat(${Math.max(2, cols)}, minmax(0,1fr))`;
-    $('dCols').innerHTML = st.groups.map((g) => `<div class="draw-col">
-        <h4>${RT.esc(g.group_name)}<span>${g.filled}/${g.size}</span></h4>
-        ${g.members.map((m) => `<div class="m">${RT.esc(m.name)}</div>`).join('') || '<div class="m muted" style="border:0">—</div>'}
-      </div>`).join('');
-    $('ringLabel').textContent = '抽签进度';
-    $('ringN').textContent = `${st.taken}/${st.total}`;
-  }
-  function drawSpin(name, cb) {
-    // 每次有人领签，先快速滚一遍候选名再定格，制造「抽」的动作感
-    stopRoll();
-    const pool = drawNames.length > 1 ? drawNames : [name];
-    let n = 0;
-    const step = () => {
-      $('dSpin').textContent = n < 8 ? pool[Math.floor(Math.random() * pool.length)] : name;
-      if (n++ < 8) rollerTimer = setTimeout(step, 55);
-      else { $('dSpin').textContent = name; FX.chime(); cb && cb(); }
-    };
-    step();
-  }
-
   /* ---------- 课件 ---------- */
   function fillCw(cw) {
     if (!cw) return;
@@ -600,7 +517,6 @@
     $('ltPrize').textContent = `${p.prize || '幸运奖'} · 抽取 ${p.draw_count || '?'} 名`;
     $('ltWinners').innerHTML = '';
     const names = p.names || (ST?.lottery?.pool_names) || [];
-    drawNames = names;
     $('ltTip').textContent = names.length
       ? `抽奖池 ${names.length} 人 · ${ST?.lottery?.exclude_winners ? '已中奖者不再参与' : '允许重复中奖'} · 等待导师开奖`
       : '抽奖池为空';
@@ -621,13 +537,13 @@
     };
     settle();
     $('ltWinners').innerHTML = (p.winners || []).map((w, k) =>
-      `<div class="w-card" style="animation-delay:${k * 0.12}s"><div class="n">${RT.esc(w.name)}</div><div class="g">${RT.esc(w.group_name || '未分组')} · ${RT.esc(w.prize || '')}</div></div>`).join('');
+      `<div class="w-card" style="animation-delay:${k * 0.12}s"><div class="n">${RT.esc(w.name)}</div><div class="g">${RT.esc(w.prize || '')}</div></div>`).join('');
     $('ltTip').textContent = `剩余抽奖池 ${p.remaining_pool ?? '—'} 人（中奖者已剔除）`;
     FX.win();
     FX.confetti({ count: 260, spread: 0.9, power: 1.25, duration: 2600 });
     setTimeout(() => FX.burst(innerWidth * 0.5, innerHeight * 0.42, { count: 60 }), 300);
     paintMarquee(`🎁 ${names.join('、')} 中奖`);
-    if (p.board) { paintGroups(p.board); paintPersonal(p.board); }
+    if (p.board) { paintPersonal(p.board); }
     hideLotteryLater(11000);
   }
   function hideLotteryLater(ms) {
@@ -644,15 +560,11 @@
       const r = top3[i]; if (!r) return '<div></div>';
       return `<div class="pod t${i + 1}"><div class="rank">第 ${r.rank} 名</div><div class="nm">${RT.esc(r.name)}</div>
         <div class="sc">${r.total} 分</div>
-        <div class="muted small" style="margin-top:6px">${RT.esc(r.group_name || '')} · 答 ${r.answered} · 对 ${r.correct} · 连对 ${r.best_streak} · 互动 ${r.engagement}</div></div>`;
+        <div class="muted small" style="margin-top:6px">答 ${r.answered} · 对 ${r.correct} · 连对 ${r.best_streak} · 互动 ${r.engagement}</div></div>`;
     }).join('');
     $('fPersonal').innerHTML = tbTable(
-      ['排名', '姓名', '小组', '答题', '得分', '加分', '总分', '正确率', '互动'],
-      (p.individuals || []).map((r) => [r.rank, r.name, r.group_name || '—', r.answered, r.quiz_score, r.adjust_score, r.total, r.accuracy + '%', r.engagement])
-    );
-    $('fGroups').innerHTML = tbTable(
-      ['名次', '小组', '人数', '总分', '人均', '参与率', '正确率', '互动'],
-      (p.groups || []).map((g) => [g.rank, g.group_name, g.members, g.total, g.per_capita, g.participate_pct + '%', g.accuracy + '%', g.engagement])
+      ['排名', '姓名', '答题', '得分', '加分', '总分', '正确率', '互动'],
+      (p.individuals || []).map((r) => [r.rank, r.name, r.answered, r.quiz_score, r.adjust_score, r.total, r.accuracy + '%', r.engagement])
     );
     FX.confetti({ count: 200, spread: 1, power: 1.4, duration: 2400 });
     FX.win();
@@ -686,7 +598,7 @@
       // 抢答结束后本题进入「获胜者作答」阶段，仍属于当前轮次，时间戳刷新以免被别的视图抢走
       if (ST.live_round) ST.live_round = { ...ST.live_round, phase: 'answer', pushed_ms: RT.now() };
       buzzSettle(p);
-      if (p.board) { paintGroups(p.board); paintPersonal(p.board); }
+      if (p.board) { paintPersonal(p.board); }
       return;
     }
     if (type === 'buzz_reopen' && live) {
@@ -709,7 +621,7 @@
         el.innerHTML = `正确答案 <b style="color:var(--good)">${(p.answers || []).join('')}</b>${p.analysis ? '<br>' + RT.esc(p.analysis) : ''}`;
         $('bRace').prepend(el);
       }
-      paintGroups(p.board); paintPersonal(p.board); paintMarquee();
+      paintPersonal(p.board); paintMarquee();
       return;
     }
     if (type === 'progress' && live && p.round_id === live.round_id && !revealed) {
@@ -725,44 +637,16 @@
     if (type === 'courseware_close') { ST.courseware = null; syncCenter(); return; }
     if (type === 'file_push') { paintMarquee(`📎 已推送${p.kind === 'link' ? '链接' : '资料'}：${p.name}${p.kind === 'link' ? '' : `（${fmtSize(p.size)}）`}`); return; }
     if (type === 'file_update') { RT.state().catch(() => { }); return; }
-    if (type === 'draw_open') {
-      drawNames = (p.candidates || []).map((c) => c.name);
-      ST.draw = {
-        session_id: p.session_id, group_count: p.group_count, created_ms: p.created_ms || RT.now(),
-        state: {
-          total: p.total, taken: 0, remaining: p.total,
-          groups: (p.sizes || []).map((s) => ({ group_name: s.group_name, size: s.size, filled: 0, members: [] })),
-        },
-      };
-      ST.live_round = null;
-      syncCenter();
-      show($('lottery'), false);
-      FX.drum(2, 300);
-      return;
-    }
-    if (type === 'draw_taken') {
-      ST.draw = { ...ST.draw, state: p.state };
-      syncCenter(); drawSpin(p.name); paintMarquee(`🎲 ${p.name} → ${p.group_name}`);
-      if (p.board) { paintGroups(p.board); paintPersonal(p.board); }
-      return;
-    }
-    if (type === 'draw_closed') {
-      ST.draw = { ...ST.draw, state: p.state };
-      syncCenter(); FX.confetti({ count: 140, spread: 0.8 }); paintMarquee('🎲 抽签完成');
-      if (p.board) { paintGroups(p.board); paintPersonal(p.board); }
-      return;
-    }
-    if (type === 'draw_cancel') { ST.draw = null; syncCenter(); return; }
     if (type === 'lottery_start') { showFinalOff(); show($('qrCast'), false); showLottery(p); return; }
     if (type === 'lottery_win') { showWinners(p); return; }
     if (type === 'lottery_reset') { show($('lottery'), false); stopRoll(); FX.stopConfetti(); return; }
     if (type === 'qr_changed') { ST.qr = p; paintQr(); return; }
-    if (type === 'view_changed') { ST.board = p.board; paintGroups(p.board); paintPersonal(p.board); paintMarquee(); return; }
+    if (type === 'view_changed') { ST.board = p.board; paintPersonal(p.board); paintMarquee(); return; }
     if (type === 'announce') { ST.announcements.unshift({ text: p.text, ms: p.ms }); paintMarquee('📣 ' + p.text); return; }
-    if (type === 'student_join') { paintMarquee(`👤 ${p.name} 入场（${p.group_name || '未分组'}）`); return; }
+    if (type === 'student_join') { paintMarquee(`👤 ${p.name} 入场`); return; }
     if (type === 'adjust' || type === 'student_moved' || type === 'rehearse' || type === 'virtual_purged' || type === 'groups_changed') {
-      if (p.board) { paintGroups(p.board); paintPersonal(p.board); }
-      if (type === 'adjust') paintMarquee(`✍️ ${p.group_name ? p.group_name + ' 全组' : p.name} ${p.delta > 0 ? '+' : ''}${p.delta}（${p.reason}）`);
+      if (p.board) { paintPersonal(p.board); }
+      if (type === 'adjust') paintMarquee(`✍️ ${p.name || '积分调整'} ${p.delta > 0 ? '+' : ''}${p.delta}（${p.reason}）`);
       return;
     }
     if (type === 'brand_changed') { RT.applyBrand({ brand: { app_name: p.app_name } }, '数据大屏'); return; }

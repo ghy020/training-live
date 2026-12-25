@@ -90,9 +90,9 @@
     <button data-p="console" class="on">① 推题控制台</button>
     <button data-p="bank">② 题库</button>
     <button data-p="media">③ 资料与课件</button>
-    <button data-p="lottery">④ 抽奖与抽签</button>
+    <button data-p="lottery">④ 抽奖</button>
     <button data-p="adjust">⑤ 加分与广播</button>
-    <button data-p="students">⑥ 学员分组</button>
+    <button data-p="students">⑥ 学员名单</button>
     <button data-p="final">⑦ 结算导出</button>
     <button data-p="projects">⑧ 项目</button>
     <button data-p="settings">⑨ 设置</button>
@@ -170,15 +170,13 @@
           <div class="row">
             <button class="btn" id="btnFinal">大屏切「结课结算」视图</button>
             <button class="btn" id="btnLive">大屏切回「实况」</button>
-            <span class="muted small">结课时点第一个，大屏立刻出领奖台 + 双榜</span>
+            <span class="muted small">结课时点第一个，大屏立刻出领奖台 + 个人榜</span>
           </div>
         </div>
 
         <div>
           <div class="card">
             <h3>此刻排名<span class="sub">实时</span></h3>
-            <div id="cGroups"></div>
-            <div style="height:10px"></div>
             <div id="cPersonal"></div>
           </div>
           <div class="card" style="margin-top:14px">
@@ -234,34 +232,8 @@
       </div>
     </div>
 
-    <!-- ============ 抽奖与抽签 ============ -->
+    <!-- ============ 抽奖 ============ -->
     <div class="pane" id="p-lottery">
-      <div class="cols two">
-        <div class="card">
-          <h3>发起抽签分组<span class="sub">学员端会出现抽签按钮</span></h3>
-          <div class="cols form">
-            <div class="field"><label>分成几组</label><input class="input" id="drawCount" value="4" inputmode="numeric"></div>
-            <div class="field"><label>参与范围</label>
-              <select class="input" id="drawPool"><option value="online">仅当前在线学员</option><option value="all">全部学员</option></select></div>
-          </div>
-          <div class="row">
-            <button class="btn primary" id="btnDrawStart">开始抽签</button>
-            <button class="btn good" id="btnDrawClose">收签并确定分组</button>
-            <button class="btn" id="btnDrawCancel">取消本轮</button>
-          </div>
-          <div class="err" id="drawErr"></div>
-          <div id="drawState" class="small" style="margin-top:12px;line-height:1.9">—</div>
-          <p class="small muted" style="margin-top:10px;line-height:1.9">
-            均衡规则：13 人分 4 组 → <b>4 / 3 / 3 / 3</b>，余数优先摊给前几组。<br>
-            签池由服务端预先按这个人数分配并整体打乱，学员按点击顺序领签——<b>先点不会拿到更好的组</b>，
-            组别归属在打乱时已随机定死。没点的学员在「收签」时自动补齐，不会有人被漏下。
-          </p>
-        </div>
-        <div class="card">
-          <h3>各组实时进度</h3>
-          <div id="drawCols" class="small">—</div>
-        </div>
-      </div>
       <div class="cols two">
         <div class="card">
           <h3>发起抽奖<span class="sub" id="poolInfo">—</span></h3>
@@ -284,7 +256,7 @@
         </div>
         <div class="card">
           <h3>中奖记录<span class="sub" id="winCount">—</span></h3>
-          <table class="win-tb"><thead><tr><th>时间</th><th>姓名</th><th>小组</th><th>奖项</th></tr></thead>
+          <table class="win-tb"><thead><tr><th>时间</th><th>姓名</th><th>奖项</th></tr></thead>
             <tbody id="winBody"></tbody></table>
           <div class="row" style="margin-top:12px">
             <button class="btn sm" id="btnResetWinners">清空中奖记录（恢复全员可抽）</button>
@@ -322,27 +294,21 @@
       </div>
     </div>
 
-    <!-- ============ 学员分组 ============ -->
+    <!-- ============ 学员名单 ============ -->
     <div class="pane" id="p-students">
       <div class="card">
         <h3>学员名单<span class="sub" id="stuCount">—</span></h3>
         <div class="row" style="margin-bottom:10px">
-          <input class="input" id="stuSearch" placeholder="搜索姓名 / 尾号 / 小组" style="flex:1;min-width:200px">
+          <input class="input" id="stuSearch" placeholder="搜索姓名 / 尾号" style="flex:1;min-width:200px">
           <button class="btn sm" id="btnPurgeVirtual">清除排练虚拟学员</button>
           <span class="spacer"></span>
           <span class="muted small">手机尾号仅导师端可见</span>
         </div>
         <div style="overflow:auto"><table class="stu-tb">
-          <thead><tr><th>排名</th><th>姓名</th><th>尾号</th><th>小组</th><th class="num">总分</th><th class="num">答题</th>
+          <thead><tr><th>排名</th><th>姓名</th><th>尾号</th><th class="num">总分</th><th class="num">答题</th>
             <th class="num">答对</th><th class="num">正确率</th><th class="num">速度</th><th class="num">最高连胜</th>
             <th class="num">中奖</th><th class="num">互动</th><th>状态</th><th>操作</th></tr></thead>
           <tbody id="stuBody"></tbody></table></div>
-      </div>
-      <div class="card" style="margin-top:14px">
-        <h3>小组汇总</h3>
-        <table class="stu-tb"><thead><tr><th>名次</th><th>小组</th><th class="num">人数</th><th class="num">总分</th>
-          <th class="num">人均</th><th class="num">参与率</th><th class="num">正确率</th><th class="num">中奖</th><th class="num">互动</th></tr></thead>
-          <tbody id="grpBody"></tbody></table>
       </div>
     </div>
 
@@ -355,11 +321,11 @@
             <div class="audit" id="auditBox"><span class="dot"></span><span>未检测</span></div>
             <div class="row" style="margin-top:14px">
               <button class="btn primary" id="btnFinal2">生成结算报告</button>
-              <a class="btn" id="btnCsv" href="/api/coach/export.csv" download="结课排名.csv">下载 CSV（个人+小组）</a>
+              <a class="btn" id="btnCsv" href="/api/coach/export.csv" download="结课排名.csv">下载 CSV</a>
               <a class="btn" href="/api/coach/export.csv?sort=engagement" download="互动指数排名.csv">按互动指数导出</a>
             </div>
             <p class="small muted" style="line-height:1.9;margin-top:12px">
-              对平自检会核对三件事：每题明细「基础分+速度分=总分」、排行榜总分=明细之和、小组总分=成员总分之和。
+              对平自检会核对个人计分：每题明细「基础分+速度分=总分」、排行榜总分=明细之和。
               绿灯才建议对外宣布名次。
             </p>
           </div>
@@ -375,7 +341,7 @@
               <label class="row small muted"><input type="checkbox" id="resetFiles"> 连资料记录清空</label>
               <label class="row small muted"><input type="checkbox" id="resetCourseware"> 连课件清空</label>
             </div>
-            <p class="small muted" style="margin-top:8px">重置会删除全部作答、加分、抢答记录、抽签、抽奖、轮次。
+            <p class="small muted" style="margin-top:8px">重置会删除全部作答、加分、抢答记录、抽奖、轮次。
               磁盘上已上传的文件不会删（只清记录，文件在项目目录里保留）。此操作不可撤销。</p>
           </div>
         </div>
@@ -481,7 +447,7 @@
             <button class="btn primary" id="btnNewProj">创建并切换过去</button>
             <div class="err" id="pjErr"></div>
             <p class="small muted" style="margin-top:10px;line-height:1.9">
-              新项目会<b>继承当前项目的入场码、导师口令、分组与计分参数</b>（不继承题目、学员、成绩、资料），
+              新项目会<b>继承当前项目的入场码、导师口令与计分参数</b>（不继承题目、学员、成绩、资料），
               避免在公网上凭空出现一个默认弱口令的后台。
             </p>
           </div>
@@ -500,7 +466,6 @@
           <h3>场次与门槛</h3>
           <div class="field"><label>大屏/学员端标题</label><input class="input" id="sTitle"></div>
           <div class="field"><label>入场码（4-8 位数字，清空=不校验）</label><input class="input" id="sCode" inputmode="numeric"></div>
-          <div class="field"><label>分组名称（英文逗号分隔，学员登录时可选项）</label><textarea class="input" id="sGroups" style="min-height:56px"></textarea></div>
           <div class="field"><label>在线判定窗口（秒）</label><input class="input" id="sOnlineWin" inputmode="numeric"></div>
           <h3 style="margin-top:18px">计分参数</h3>
           <div class="cols form">
@@ -526,12 +491,11 @@
           </div>
 
           <div class="card" style="margin-top:14px">
-            <h3>抢答与抽签默认值</h3>
+            <h3>抢答默认值</h3>
             <div class="cols form">
               <div class="field"><label>抢答窗口（秒）</label><input class="input" id="sBuzzOpen" inputmode="numeric"></div>
               <div class="field"><label>抢到答对奖励</label><input class="input" id="sBuzzBonus" inputmode="numeric"></div>
               <div class="field"><label>有效反应下限（毫秒）</label><input class="input" id="sBuzzMin" inputmode="numeric"></div>
-              <div class="field"><label>抽签默认组数</label><input class="input" id="sDrawCount" inputmode="numeric"></div>
             </div>
             <p class="small muted" style="line-height:1.9">
               「有效反应下限」是公平性护栏：反应快于该值判为无效（脚本或提前点击），默认 120ms 已低于人类极限。
@@ -656,7 +620,7 @@
   }
 
   function paintAll() {
-    paintHead(); paintConsole(); paintBank(); paintLottery(); paintDraw(); paintMedia(); paintProjects();
+    paintHead(); paintConsole(); paintBank(); paintLottery(); paintMedia(); paintProjects();
     paintAdjust(); paintStudents(); paintSettings();
     if ($('finalBox').dataset.loaded === '1') genFinal(true);
   }
@@ -721,7 +685,6 @@
         paintBuzzPanel({ buzz: (row && row.buzz) || [], deadline_ms: live.deadline_ms, phase: live.phase });
       } else if (CS.progress) paintProg(CS.progress, q);
     }
-    $('cGroups').innerHTML = miniGroups(CS.board.groups);
     $('cPersonal').innerHTML = miniPersonal(CS.board.individuals.slice(0, 10), CS.session);
     $('cEvents').innerHTML = evtBuf.slice(0, 10).map((e) => `<div>${RT.clock(e.ms)} ${e.text}</div>`).join('') || '—';
     $('annHist').innerHTML = (CS.announcements || []).slice(0, 4).map((a) => `<span class="chip">${RT.esc(a.text.slice(0, 18))}</span>`).join('');
@@ -756,17 +719,10 @@
         <span class="mono muted">${n} 人 / ${Math.round(n / total * 100)}%</span></div>`;
     }).join('') + `<div class="small muted" style="margin-top:6px">平均响应 ${prog.avg_latency_ms ? (prog.avg_latency_ms / 1000).toFixed(1) + ' 秒' : '—'} · 在场 ${CS.session.students} 人</div>`;
   }
-  function miniGroups(rows) {
-    if (!rows || !rows.length) return '<div class="muted small">还没有小组数据（学员登录后自动成组）</div>';
-    const max = Math.max(1, ...rows.map((r) => r.total));
-    return rows.map((g) => `<div style="margin-bottom:9px">
-      <div class="row" style="font-size:13px"><b>${RT.esc(g.group_name)}</b><span class="spacer"></span><span class="mono">${g.total} 分</span></div>
-      <div class="bar" style="margin-top:4px"><i style="width:${Math.round(g.total / max * 100)}%"></i></div></div>`).join('');
-  }
   function miniPersonal(rows) {
     if (!rows || !rows.length) return '<div class="muted small">还没有人答题</div>';
     return rows.map((r, i) => `<div class="rank-row top${i + 1}">
-      <span class="no">${r.rank}</span><span class="who">${RT.esc(r.name)} <span class="muted small">${RT.esc(r.group_name || '')}</span></span>
+      <span class="no">${r.rank}</span><span class="who">${RT.esc(r.name)}</span>
       <span class="pts">${r.total}</span></div>`).join('');
   }
   function tickLeft() {
@@ -917,15 +873,13 @@
     const p = CS.lottery_pool || {};
     $('poolInfo').textContent = `全部 ${p.all || 0} 人 · 在线 ${p.online || 0} 人 · 剔除后 ${p.after_exclude || 0} 人可抽`;
     $('excludeTip').textContent = CS.public_settings ? '' : '';
-    $('ltPool').innerHTML = '<option value="all">全部学员</option><option value="online">仅当前在线</option>' +
-      CS.public_settings.groups.map((g) => `<option value="group:${RT.esc(g)}">仅 ${RT.esc(g)}</option>`).join('');
     $('btnLtDraw').disabled = !lotteryId;
     const draw = CS.lottery.drawing;
     if (draw) { lotteryId = draw.id; $('btnLtDraw').disabled = false; }
     const winners = CS.lottery.winners || [];
     $('winCount').textContent = `${winners.length} 条记录`;
     $('winBody').innerHTML = winners.map((w) => `<tr><td>${RT.clock(w.drawn_ms || w.ms)}</td><td>${RT.esc(w.name)}</td>
-      <td>${RT.esc(w.group_name || '—')}</td><td>${RT.esc(w.prize)}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">还没有中奖记录</td></tr>';
+      <td>${RT.esc(w.prize)}</td></tr>`).join('') || '<tr><td colspan="3" class="muted">还没有中奖记录</td></tr>';
   }
   $('btnLtStart').onclick = () => act(async () => {
     const r = await RT.postJSON('/api/coach/lottery/start', {
@@ -937,38 +891,6 @@
   $('btnLtDraw').onclick = () => act(() => RT.postJSON('/api/coach/lottery/draw', { lottery_id: lotteryId }), '已开奖').then(() => { lotteryId = null; });
   $('btnLtClose').onclick = () => act(() => RT.postJSON('/api/coach/lottery/reset', { mode: 'clear_rounds' }), '已结束抽奖轮次').then(() => { lotteryId = null; });
   $('btnResetWinners').onclick = () => act(() => RT.postJSON('/api/coach/lottery/reset', { mode: 'clear_winners' }), '中奖记录已清空，全员恢复可抽');
-
-  /* ---------- 抽签分组 ---------- */
-  function paintDraw() {
-    const d = CS.draw;
-    const keep = $('drawPool').value;
-    $('drawPool').innerHTML = '<option value="online">仅当前在线学员</option><option value="all">全部学员</option>' +
-      (CS.public_settings.groups || []).map((g) => `<option value="group:${RT.esc(g)}">仅 ${RT.esc(g)}</option>`).join('');
-    if ([...$('drawPool').options].some((o) => o.value === keep)) $('drawPool').value = keep;
-    $('drawCount').value = $('drawCount').value || CS.settings_all.draw_group_count || 4;
-    if (!d) {
-      $('drawState').innerHTML = '<span class="muted">当前没有进行中的抽签。</span>';
-      $('drawCols').innerHTML = '<span class="muted">—</span>';
-      $('btnDrawClose').disabled = true; $('btnDrawCancel').disabled = true;
-      return;
-    }
-    $('btnDrawClose').disabled = false; $('btnDrawCancel').disabled = false;
-    const st = d.state;
-    $('drawState').innerHTML = `进行中：共 <b>${st.total}</b> 人，已抽 <b>${st.taken}</b>，还剩 <b>${st.remaining}</b> 支签。` +
-      (st.remaining ? '<br><span style="color:var(--warn)">还有学员没点，收签时会自动补齐。</span>' : '<br><span style="color:var(--good)">全员已抽。</span>');
-    $('drawCols').innerHTML = st.groups.map((g) => `<div style="margin-bottom:12px">
-      <div class="row"><b>${RT.esc(g.group_name)}</b><span class="chip">${g.filled}/${g.size}</span></div>
-      <div class="row" style="margin-top:6px">${g.members.map((m) => `<span class="chip good">${RT.esc(m.name)}</span>`).join('') || '<span class="muted small">还没人</span>'}</div>
-    </div>`).join('');
-  }
-  $('btnDrawStart').onclick = () => act(() => RT.postJSON('/api/coach/draw/start', {
-    group_count: Number($('drawCount').value), pool: $('drawPool').value,
-  }), '学员端已出现抽签按钮');
-  $('btnDrawClose').onclick = async () => {
-    const r = await act(() => RT.postJSON('/api/coach/draw/close', {}), '分组已确定');
-    if (r.status === 200 && r.json.auto_assigned) toast(`其中 ${r.json.auto_assigned} 人没点，已自动补齐`);
-  };
-  $('btnDrawCancel').onclick = () => act(() => RT.postJSON('/api/coach/draw/cancel', {}), '本轮抽签已取消');
 
   /* ---------- 资料与课件 ---------- */
   function fmtSize(n) {
@@ -1151,16 +1073,14 @@
   /* ---------- 加分 ---------- */
   function paintAdjust() {
     const cur = $('adjTarget').value;
-    $('adjTarget').innerHTML = CS.groups.map((g) =>
-      `<option value="g:${RT.esc(g.group_name)}">整组 · ${RT.esc(g.group_name)}（${g.members} 人，${g.total} 分）</option>`).join('') +
-      '<optgroup label="个人">' + CS.students.map((s) =>
-        `<option value="s:${s.id}">${RT.esc(s.name)} · ${RT.esc(s.group_name || '未分组')}（${s.total} 分）${s.is_virtual ? ' [虚拟]' : ''}</option>`).join('') + '</optgroup>';
+    $('adjTarget').innerHTML = CS.students.map((s) =>
+      `<option value="${s.id}">${RT.esc(s.name)}（${s.total} 分）${s.is_virtual ? ' [虚拟]' : ''}</option>`).join('');
     if (cur) $('adjTarget').value = cur;
     const list = CS.adjustments || [];
     $('adjHist').innerHTML = list.length
       ? `<table><thead><tr><th>时间</th><th>对象</th><th class="num">分值</th><th>原因</th><th>来源</th></tr></thead><tbody>` +
       list.map((j) => `<tr><td class="mono">${RT.clock(j.created_ms)}</td>
-        <td>${RT.esc(j.name || (j.group_name ? j.group_name + ' 全组' : '—'))}</td>
+        <td>${RT.esc(j.name || '历史调整')}</td>
         <td class="num" style="color:${j.delta > 0 ? 'var(--good)' : 'var(--bad)'}"><b>${j.delta > 0 ? '+' : ''}${j.delta}</b></td>
         <td>${RT.esc(j.reason)}</td><td class="muted">${j.actor === 'lottery' ? '抽奖' : '导师'}</td></tr>`).join('') +
       '</tbody></table>'
@@ -1169,35 +1089,30 @@
   [...document.querySelectorAll('[data-quick]')].forEach((b) => b.onclick = () => $('adjDelta').value = b.dataset.quick);
   $('btnAdjust').onclick = () => {
     const v = $('adjTarget').value;
-    const [kind, val] = v.split(':');
+    if (!v) return $('adjErr').textContent = '请先选择学员';
     const delta = Math.trunc(Number($('adjDelta').value));
     if (!delta) return $('adjErr').textContent = '分值要填非 0 整数';
     $('adjErr').textContent = '';
     const body = { delta, reason: $('adjReason').value.trim() || '导师手动加分' };
-    if (kind === 'g') body.group_name = val; else body.student_id = Number(val);
-    act(() => RT.postJSON('/api/coach/adjust', body), `${body.group_name || '该学员'} ${delta > 0 ? '+' : ''}${delta} 分`);
+    body.student_id = Number(v);
+    act(() => RT.postJSON('/api/coach/adjust', body), `该学员 ${delta > 0 ? '+' : ''}${delta} 分`);
   };
 
   /* ---------- 学员 ---------- */
   function paintStudents() {
     const kw = $('stuSearch').value.trim();
     const online = new Set(CS.online_ids || []);
-    const rows = CS.students.filter((s) => !kw || (s.name + s.phone_tail + s.group_name).includes(kw));
+    const rows = CS.students.filter((s) => !kw || (s.name + s.phone_tail).includes(kw));
     $('stuCount').textContent = `${CS.students.length} 人 · 在线 ${CS.session.online} · 虚拟 ${(CS.students.filter((s) => s.is_virtual)).length}`;
     $('stuBody').innerHTML = rows.map((s) => `<tr>
       <td>${s.rank}</td><td>${RT.esc(s.name)}${s.is_virtual ? ' <span class="chip">虚拟</span>' : ''}</td>
       <td class="mono">${RT.esc(s.phone_tail || '')}</td>
-      <td><select data-move="${s.id}" style="border:1px solid var(--line);background:#0e1428;color:inherit;border-radius:7px;padding:3px 6px">
-        <option value=""${!s.group_name ? ' selected' : ''}>未分组</option>
-        ${CS.public_settings.groups.map((g) => `<option${g === s.group_name ? ' selected' : ''}>${RT.esc(g)}</option>`).join('')}</select></td>
       <td class="num"><b>${s.total}</b></td><td class="num">${s.answered}</td><td class="num">${s.correct}</td>
       <td class="num">${s.accuracy}%</td><td class="num">${s.speed_pct}%</td><td class="num">${s.best_streak}</td>
       <td class="num">${s.prizes}</td><td class="num">${s.engagement}</td>
       <td>${online.has(s.id) ? '<span class="chip good">在线</span>' : '<span class="chip">离线</span>'}</td>
       <td><button class="btn sm bad" data-del="${s.id}" title="删除这名学员（含其成绩）">删</button></td></tr>`).join('')
-      || '<tr><td colspan="14" class="muted">还没有学员登录</td></tr>';
-    [...$('stuBody').querySelectorAll('[data-move]')].forEach((sel) => sel.onchange = () =>
-      act(() => RT.postJSON('/api/coach/move-student', { student_id: Number(sel.dataset.move), group_name: sel.value }), '已调整分组'));
+      || '<tr><td colspan="13" class="muted">还没有学员登录</td></tr>';
     [...$('stuBody').querySelectorAll('[data-del]')].forEach((btn) => btn.onclick = async () => {
       const id = Number(btn.dataset.del);
       const who = CS.students.find((x) => x.id === id) || {};
@@ -1211,10 +1126,6 @@
       const r = await act(() => RT.postJSON('/api/coach/delete-student', body), `${who.name} 已删除`);
       if (r.status === 409) toast(r.json.error, true);
     });
-    $('grpBody').innerHTML = CS.groups.map((g) => `<tr><td>${g.rank}</td><td>${RT.esc(g.group_name)}</td>
-      <td class="num">${g.members}</td><td class="num"><b>${g.total}</b></td><td class="num">${g.per_capita}</td>
-      <td class="num">${g.participate_pct}%</td><td class="num">${g.accuracy}%</td><td class="num">${g.prizes}</td><td class="num">${g.engagement}</td></tr>`).join('')
-      || '<tr><td colspan="9" class="muted">暂无</td></tr>';
   }
   $('stuSearch').oninput = paintStudents;
   $('btnPurgeVirtual').onclick = () => act(() => RT.postJSON('/api/coach/purge-virtual', {}), '虚拟学员已清除');
@@ -1229,19 +1140,16 @@
     $('auditBox').className = 'audit' + (a.ok ? ' ok' : '');
     $('auditBox').innerHTML = `<span class="dot"></span><span>${a.ok
       ? `对平通过：${d.individuals.length} 人 / ${d.rounds.total} 轮 / 总分 ${d.individuals.reduce((s, r2) => s + r2.total, 0)}`
-      : `⚠ 对不平：明细异常 ${a.bad_answer_rows} 行、总分差 ${a.total_mismatch} 人、小组差 ${a.group_mismatch} 组`}</span>`;
+      : `⚠ 对不平：明细异常 ${a.bad_answer_rows} 行、总分差 ${a.total_mismatch} 人`}</span>`;
     const top3 = d.individuals.slice(0, 3);
     $('finalBox').innerHTML = `
       <div class="row" style="margin-bottom:10px"><span class="chip">${RT.day(d.generated_ms)} ${RT.clock(d.generated_ms)}</span>
         <span class="chip">${d.students} 人</span><span class="chip">${d.rounds.closed}/${d.rounds.total} 题已收</span></div>
       <div class="big-num" style="color:var(--gold)">${top3[0] ? `🥇 ${RT.esc(top3[0].name)} ${top3[0].total} 分` : '暂无数据'}</div>
       <div class="row" style="margin:6px 0 12px">${top3.slice(1).map((r2, i) => `<span class="chip">${i + 2}名 ${RT.esc(r2.name)} ${r2.total}</span>`).join('')}</div>
-      <table><thead><tr><th>名次</th><th>姓名</th><th>组</th><th>总分</th><th>答题</th><th>正确率</th><th>互动</th></tr></thead>
-      <tbody>${d.individuals.slice(0, 15).map((r2) => `<tr><td>${r2.rank}</td><td>${RT.esc(r2.name)}</td><td>${RT.esc(r2.group_name || '—')}</td>
+      <table><thead><tr><th>名次</th><th>姓名</th><th>总分</th><th>答题</th><th>正确率</th><th>互动</th></tr></thead>
+      <tbody>${d.individuals.slice(0, 15).map((r2) => `<tr><td>${r2.rank}</td><td>${RT.esc(r2.name)}</td>
         <td class="num"><b>${r2.total}</b></td><td class="num">${r2.answered}</td><td class="num">${r2.accuracy}%</td><td class="num">${r2.engagement}</td></tr>`).join('')}</tbody></table>
-      <h3 style="margin:14px 0 6px">小组</h3>
-      <table><thead><tr><th>名次</th><th>小组</th><th>总分</th><th>人均</th><th>参与率</th></tr></thead>
-      <tbody>${d.groups.map((g) => `<tr><td>${g.rank}</td><td>${RT.esc(g.group_name)}</td><td class="num"><b>${g.total}</b></td><td class="num">${g.per_capita}</td><td class="num">${g.participate_pct}%</td></tr>`).join('')}</tbody></table>
       ${d.winners.length ? `<h3 style="margin:14px 0 6px">中奖 ${d.winners.length} 人</h3><div class="row">${d.winners.map((w) => `<span class="chip gold">${RT.esc(w.name)}·${RT.esc(w.prize)}</span>`).join('')}</div>` : ''}`;
     if (!silent) toast('结算报告已生成');
   }
@@ -1268,7 +1176,6 @@
     const s = CS.settings_all;
     $('sTitle').value = s.title;
     $('sCode').value = s.access_code || '';
-    $('sGroups').value = s.groups.join(',');
     $('sOnlineWin').value = Math.round(s.online_window_ms / 1000);
     $('sBase').value = s.base_score;
     $('sSpeed').value = s.speed_bonus;
@@ -1281,7 +1188,6 @@
     $('sBuzzOpen').value = Math.round(s.buzz_open_ms / 1000);
     $('sBuzzBonus').value = s.buzz_bonus;
     $('sBuzzMin').value = s.buzz_min_ms;
-    $('sDrawCount').value = s.draw_group_count;
     $('shareUrl').value = location.origin + '/student' + (s.access_code ? '?code=' + s.access_code : '');
     paintRemoteMap(s.remote_map || {});
     settingsLoaded = true;
@@ -1289,10 +1195,10 @@
   const REMOTE_ACTIONS = [
     ['next', '下一页 / 推下一题'], ['prev', '上一页'], ['action', '主行动（按情境）'],
     ['stop', '收题 / 停止'], ['push', '推送下一题'], ['reveal', '收题并揭晓'],
-    ['buzz', '开始抢答'], ['lottery', '开始抽奖'], ['draw', '开始抽签'], ['none', '不响应'],
+    ['buzz', '开始抢答'], ['lottery', '开始抽奖'], ['none', '不响应'],
   ];
   function paintRemoteMap(map) {
-    const rows = Object.entries(map);
+    const rows = Object.entries(map).filter(([, v]) => !['draw', 'drawClose'].includes(v));
     $('remoteMap').innerHTML = rows.length
       ? `<table class="stu-tb"><thead><tr><th>按键</th><th>动作</th></tr></thead><tbody>` +
       rows.map(([k, v]) => `<tr><td><code>${RT.esc(k === ' ' ? 'Space' : k)}</code></td>
@@ -1303,7 +1209,6 @@
   $('btnSaveSettings').onclick = () => act(() => RT.postJSON('/api/coach/settings', {
     title: $('sTitle').value.trim(),
     access_code: $('sCode').value.replace(/\D/g, ''),
-    groups: $('sGroups').value.split(/[,，]/).map((x) => x.trim()).filter(Boolean),
     online_window_ms: Number($('sOnlineWin').value) * 1000,
     base_score: Number($('sBase').value),
     speed_bonus: Number($('sSpeed').value),
@@ -1316,7 +1221,6 @@
     buzz_open_ms: Number($('sBuzzOpen').value) * 1000,
     buzz_bonus: Number($('sBuzzBonus').value),
     buzz_min_ms: Number($('sBuzzMin').value),
-    draw_group_count: Number($('sDrawCount').value),
     rank_mode: $('rankPick').value,
   }), '设置已保存，学员端与大屏会立刻同步');
   $('btnPass').onclick = () => act(() => RT.postJSON('/api/coach/pass', { old_pass: $('pOld').value, new_pass: $('pNew').value }), '口令已修改')
@@ -1342,14 +1246,10 @@
       lottery_win: `中奖 ${(p.winners || []).map((w) => w.name).join('、')}`,
       lottery_reset: '抽奖记录重置', adjust: `加分 ${p.delta}`, announce: `广播「${p.text}」`,
       student_join: `${p.name} 入场`, session_reset: '场次被重置', settings_changed: '设置被修改',
-      student_moved: `${p.name} 调到 ${p.group_name}`,
       screen: `大屏切到 ${p.mode === 'final' ? '结课' : '实况'}`,
       view_changed: `排名公布改为「${{ always: '实时', reveal: '只每题', hidden: '不公布' }[p.rank_mode]}」`,
       file_push: `推送资料 ${p.name}`, file_delete: `删除资料 ${p.name}`, file_update: `修改链接 ${p.file && p.file.name}`,
       courseware_page: `课件翻到第 ${p.index + 1} 页`, courseware_close: '退出课件',
-      draw_open: `发起抽签（${p.group_count} 组 / ${p.total} 人）`,
-      draw_taken: `${p.name} 抽到 ${p.group_name}`,
-      draw_closed: `抽签完成，自动补齐 ${p.auto_assigned} 人`, draw_cancel: '抽签已取消',
       project_switched: `切换到项目「${p.name}」`, brand_changed: `软件名称改为「${p.app_name}」`,
     }[type];
     if (txt) evtBuf.unshift({ ms: Date.now(), text: txt });
