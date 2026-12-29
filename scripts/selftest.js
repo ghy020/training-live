@@ -545,6 +545,7 @@ function client() {
   ok('重复抢答不会重复计一次', (await me.post('/api/buzz', { round_id: buzzId, reaction_ms: 500 })).json.result.duplicate === true);
   ok('抢答答题前不能提交答案', (await me.post('/api/answer', { round_id: buzzId, picked: [key] })).status === 409);
 
+  const beforePick = (await wang.get('/api/state')).json;
   const buzzPick = await coach.post('/api/coach/buzz/finish', { round_id: buzzId });
   ok('选定抢答者', buzzPick.status === 200 && buzzPick.json.winner
     && buzzPick.json.winner.student_id === fast.json.result.student_id);
@@ -552,6 +553,37 @@ function client() {
   const stAfterFin = (await me.get(`/api/state?code=${CODE}`)).json.live_round;
   ok('抢答阶段结束后切到作答阶段', stAfterFin.mode === 'buzz' && stAfterFin.phase === 'answer'
     && stAfterFin.winner_id === buzzPick.json.winner.student_id);
+  // 执行学员页原脚本，验证同轮切阶段、重新打开页面、提交后恢复。
+  function studentPage() {
+    const noop = () => {};
+    const nodes = new Map();
+    function element(id) {
+      if (!nodes.has(id)) nodes.set(id, {
+        children: [], addEventListener: noop,
+        classList: { toggle(key, value) { if (key === 'hide') nodes.get(id).hidden = value; } },
+      });
+      return nodes.get(id);
+    }
+    const RT = { start: noop, now: Date.now, esc: String, applyBrand: noop };
+    const source = fs.readFileSync(path.join(ROOT, 'web/student.html'), 'utf8').split('<script>')[1].split('</script>')[0];
+    vm.runInNewContext(source, {
+      RT, performance, navigator: {}, window: { scrollTo: noop },
+      document: { getElementById: element, createElement: () => ({}), body: { appendChild: noop } },
+      setTimeout: noop, clearTimeout: noop, setInterval: noop, clearInterval: noop,
+    });
+    return { RT, element };
+  }
+  const winnerPage = studentPage();
+  winnerPage.RT.onState(beforePick);
+  const doneEvent = (await anon.get('/api/poll?since=' + beforePick.cursor)).json.events.find((e) => e.type === 'buzz_done');
+  winnerPage.RT.onEvent('buzz_done', doneEvent.payload);
+  ok('同一轮抢答赢家切入答题区', winnerPage.element('cQuiz').hidden === false && winnerPage.element('cBuzz').hidden);
+  const refreshed = studentPage();
+  refreshed.RT.onState((await wang.get('/api/state')).json);
+  ok('赢家刷新仍可作答', refreshed.element('cQuiz').hidden === false && refreshed.element('cTaken').hidden);
+  const other = studentPage();
+  other.RT.onState((await me.get('/api/state')).json);
+  ok('未获胜者刷新显示已选定', other.element('cTaken').hidden === false && other.element('cQuiz').hidden);
   const loser = await me.post('/api/answer', { round_id: buzzId, picked: [key] });
   ok('没抢到的人无法作答并看到被谁抢走', loser.status === 403 && /抢到/.test(loser.json.error));
   const winAns = await wang.post('/api/answer', { round_id: buzzId, picked: bQ.answers });
@@ -559,7 +591,39 @@ function client() {
   ok('抢答奖励单独成列且不破坏对平', winAns.json.result.bonus_score > 0
     && winAns.json.result.base_score + winAns.json.result.speed_score + winAns.json.result.bonus_score
       === winAns.json.result.score);
+  const submittedPage = studentPage();
+  submittedPage.RT.onState((await wang.get('/api/state')).json);
+  ok('赢家提交后刷新不会重新答题', submittedPage.element('qSubmit').disabled && submittedPage.element('cDone').hidden === false);
   const buzzClosed = await coach.post('/api/coach/close', { round_id: buzzId });
+  const replay = (await anon.get('/api/poll?since=0')).json.events;
+  ok('事件历史不含逐人报名、在线、答案或抢答', !replay.some((e) =>
+    ['student_join', 'presence', 'answer_saved', 'buzz_click'].includes(e.type)));
+  const resume = await fetch(BASE() + '/api/poll?since=0&code=' + CODE, {
+    headers: { 'Last-Event-ID': String(doneEvent.id) },
+  });
+  const resumed = await resume.json();
+  ok('浏览器断线续传只返回较新事件', resumed.events.length > 0 && resumed.events.every((e) => e.id > doneEvent.id));
+  ok('项目游标不匹配触发全量恢复', (await anon.get('/api/poll?since=0&project=old')).json.reset === true);
+  ok('实时流不压缩、不缓冲', !sseRes.headers['content-encoding'] && sseRes.headers['x-accel-buffering'] === 'no');
+  const stream = await fetch(BASE() + '/api/events?since=0&code=' + CODE, {
+    headers: { 'Last-Event-ID': String(doneEvent.id), 'Accept-Encoding': 'gzip' },
+    signal: AbortSignal.timeout(3000),
+  });
+  const reader = stream.body.getReader();
+  const decoder = new TextDecoder();
+  let wire = '';
+  while (!wire.includes('data: ')) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    wire += decoder.decode(chunk.value, { stream: true });
+  }
+  await reader.cancel();
+  ok('SSE 续传跳过旧游标，且保持流式输出', !stream.headers.has('content-encoding')
+    && Number(wire.match(/id: (\d+)/)?.[1]) === resumed.events[0].id);
+  const asset = await fetch(BASE() + '/assets/rt.js', { headers: { 'Accept-Encoding': 'gzip' } });
+  ok('静态资源 gzip 协商', asset.headers.get('content-encoding') === 'gzip' && (await asset.text()).includes('EventSource'));
+  const cached = await fetch(BASE() + '/assets/rt.js', { headers: { 'If-None-Match': asset.headers.get('etag') } });
+  ok('静态资源支持条件请求', cached.status === 304);
   const buzzEv = (await anon.get('/api/poll?since=0')).json.events.filter((e) => e.type === 'round_closed').pop();
   ok('收题事件带抢答战报', buzzClosed.status === 200 && buzzEv.payload.buzz
     && buzzEv.payload.buzz.winner && buzzEv.payload.buzz.winner.reaction_ms === fast.json.result.reaction_ms);

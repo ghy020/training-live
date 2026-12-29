@@ -266,12 +266,18 @@
     'draw_cancel', 'view_changed', 'qr_changed', 'settings_changed', 'project_switched', 'brand_changed',
     'session_reset', 'decks_changed', 'groups_changed', 'announce'];
   let reloadT = null;
-  RT.onEvent = (type) => {
+  RT.onEvent = (type, p) => {
+    if (CS && type === 'attendance') Object.assign(CS.session, p);
+    if (CS && CS.live_round && CS.live_round.round_id === p.round_id) {
+      if (type === 'progress') CS.progress = p;
+      if (type === 'buzz_progress') CS.live_round.buzz = p;
+      if (p.online != null) CS.session.online = p.online;
+    }
     if (!RELOAD_ON.includes(type)) return;
     clearTimeout(reloadT);
     reloadT = setTimeout(() => load().catch(() => { }), 120);
   };
-  RT.onState = (st) => { CS = st; paint(); };
+  RT.onState = (st) => { CS = { ...CS, ...st }; paint(); };
   RT.onLine = (m) => { $('lastKey').textContent = m === 'sse' ? '已连接' : '轮询'; };
 
   $('passGo').onclick = async () => {

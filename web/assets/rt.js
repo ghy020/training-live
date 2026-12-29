@@ -5,7 +5,7 @@
  *   1) 先 GET /api/state 拿全量快照 + 事件游标
  *   2) 用 EventSource 连 /api/events?since=游标，服务端会补发游标之后的所有事件
  *   3) SSE 连续失败 → 自动退回 /api/poll 短轮询，游标同样续传，不丢帧
- *   4) 每 45s 重新拉一次快照做漂移校正
+ *   4) 每 35–55s 重新拉一次快照做漂移校正
  * ==========================================================================*/
 (function (global) {
   'use strict';
@@ -47,19 +47,30 @@
   api.getJSON = getJSON;
   api.postJSON = postJSON;
 
+  let project = '', polling = false, started = false;
+  function resumeQuery() {
+    return `since=${api.cursor}&code=${encodeURIComponent(api.code)}&project=${encodeURIComponent(project)}`;
+  }
+
   api.state = async function () {
     const r = await getJSON('/api/state?code=' + encodeURIComponent(api.code));
     if (r.status === 401) throw Object.assign(new Error(r.json && r.json.error || '需要入场码'), { needCode: true });
     if (r.status !== 200) throw Object.assign(new Error((r.json && r.json.error) || `HTTP ${r.status}`));
+    const source = String(r.json.brand.project.id);
+    if (project && project !== source) { global.location.reload(); return r.json; }
+    project = source;
+    if (r.json.cursor < api.cursor) return r.json; // 晚到的快照不能覆盖刚收到的推题
     api.offset = r.json.server_ms - Date.now();
-    if (r.json.cursor > api.cursor) api.cursor = r.json.cursor;
+    if (!started) api.cursor = r.json.cursor;
     if (api.onState) api.onState(r.json);
     return r.json;
   };
 
   function applyEvent(e) {
     const id = Number(e.id || 0);
-    if (id && id > api.cursor) api.cursor = id;
+    // 项目切换会更换 SQLite 文件，新项目的事件编号可能更小。
+    if (e.type !== 'project_switched' && id && id <= api.cursor) return;
+    if (id) api.cursor = id;
     if (api.onEvent) {
       try { api.onEvent(e.type, e.payload || {}, id); }
       catch (err) {
@@ -76,13 +87,16 @@
     api.mode = 'poll';
     if (api.onLine) api.onLine('poll');
     api.pollTimer = setInterval(async () => {
+      if (polling) return;
+      polling = true;
       try {
-        const r = await getJSON(`/api/poll?since=${api.cursor}&code=${encodeURIComponent(api.code)}`);
-        if (r.status !== 200) return;
+        const r = await getJSON(`/api/poll?${resumeQuery()}`);
+        if (api.mode !== 'poll' || r.status !== 200) return;
+        if (r.json.reset) { global.location.reload(); return; }
         for (const e of r.json.events) applyEvent(e);
-        // 轮询模式下靠快照补状态（抽奖池、在线人数等）
-        if (r.json.events.length && api.onState) await api.state().catch(() => { });
+        api.cursor = Math.max(api.cursor, r.json.cursor);
       } catch { /* 网络抖动忽略，下轮再来 */ }
+      finally { polling = false; }
     }, 2000);
   }
   function stopPoll() {
@@ -92,7 +106,7 @@
   function startSSE() {
     if (api.es) { try { api.es.close(); } catch { } api.es = null; }
     if (!global.EventSource) return startPoll();
-    const url = `/api/events?since=${api.cursor}&code=${encodeURIComponent(api.code)}`;
+    const url = `/api/events?${resumeQuery()}`;
     let es;
     try { es = new EventSource(url); } catch { return startPoll(); }
     api.es = es;
@@ -102,7 +116,12 @@
       stopPoll();
       if (api.onLine) api.onLine('sse');
     };
+    es.addEventListener('resync', () => {
+      es.close();
+      global.location.reload();
+    });
     es.addEventListener('msg', (ev) => {
+      if (es !== api.es) return;
       let data;
       try { data = JSON.parse(ev.data); } catch { return; }
       applyEvent(data);
@@ -128,24 +147,33 @@
     });
     if (opts.code != null) api.code = opts.code;
     await api.state();
+    started = true;
     startSSE();
-    api.refreshTimer = setInterval(() => { api.state().catch(() => { }); }, 45000);
+    clearTimeout(api.refreshTimer);
+    function schedule() {
+      api.refreshTimer = setTimeout(async () => {
+        await api.state().catch(() => { });
+        if (started) schedule();
+      }, 35000 + Math.random() * 20000);
+    }
+    schedule();
     return api;
   };
 
   /* 浏览器会把后台标签页的定时器节流到每分钟一次，倒计时/轮询都会卡住。
      标签页重新可见时立刻补一次快照并重连 SSE，画面马上追平，不留旧帧。 */
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) return;
+    if (document.hidden || !started) return;
     api.sseFails = 0;
     api.state().catch(() => { });
     if (api.es) { try { api.es.close(); } catch { } api.es = null; }
     startSSE();
   });
   api.stop = function () {
+    started = false;
     if (api.es) { try { api.es.close(); } catch { } api.es = null; }
     stopPoll();
-    if (api.refreshTimer) clearInterval(api.refreshTimer);
+    if (api.refreshTimer) clearTimeout(api.refreshTimer);
   };
 
   /* ---------- 工具 ---------- */

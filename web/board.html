@@ -311,7 +311,10 @@
       return;
     }
     if (win === 'buzzView') {
-      if (!live || live.round_id !== ST.live_round.round_id) openBuzz(ST.live_round);
+      if (!live || live.round_id !== ST.live_round.round_id || live.phase !== ST.live_round.phase) {
+        openBuzz(ST.live_round);
+        if (live.phase === 'answer') buzzSettle({ winner: live.buzz?.leading });
+      }
       else onlyView('buzzView');
       return;
     }
@@ -588,8 +591,9 @@
       if (p.mode === 'buzz') openBuzz(p); else openQuiz(p);
       return;
     }
-    if (type === 'buzz_click') { buzzRow(p); return; }
     if (type === 'buzz_progress' && live && p.round_id === live.round_id) {
+      $('bRace').innerHTML = '';
+      for (const row of (p.leaders || []).slice().reverse()) buzzRow({ ...row, valid: true, entrants: p.entrants });
       $('sAnswered').textContent = p.entrants;
       $('sOnline').textContent = p.online ?? ST.session.online;
       return;
@@ -597,11 +601,14 @@
     if (type === 'buzz_done') {
       // 抢答结束后本题进入「获胜者作答」阶段，仍属于当前轮次，时间戳刷新以免被别的视图抢走
       if (ST.live_round) ST.live_round = { ...ST.live_round, phase: 'answer', pushed_ms: RT.now() };
+      if (live) live.phase = 'answer';
       buzzSettle(p);
       if (p.board) { paintPersonal(p.board); }
       return;
     }
     if (type === 'buzz_reopen' && live) {
+      live.phase = 'buzz';
+      if (ST.live_round) Object.assign(ST.live_round, p, { phase: 'buzz' });
       live.deadline_ms = p.deadline_ms;
       $('bState').textContent = '抢答中'; $('bState').className = 'chip gold';
       $('bRace').innerHTML = ''; window.__buzzBeep = 0;
@@ -643,7 +650,11 @@
     if (type === 'qr_changed') { ST.qr = p; paintQr(); return; }
     if (type === 'view_changed') { ST.board = p.board; paintPersonal(p.board); paintMarquee(); return; }
     if (type === 'announce') { ST.announcements.unshift({ text: p.text, ms: p.ms }); paintMarquee('📣 ' + p.text); return; }
-    if (type === 'student_join') { paintMarquee(`👤 ${p.name} 入场`); return; }
+    if (type === 'attendance') {
+      Object.assign(ST.session, p);
+      $('sStudents').textContent = p.students; $('sOnline').textContent = p.online;
+      return;
+    }
     if (type === 'adjust' || type === 'student_moved' || type === 'rehearse' || type === 'virtual_purged' || type === 'groups_changed') {
       if (p.board) { paintPersonal(p.board); }
       if (type === 'adjust') paintMarquee(`✍️ ${p.name || '积分调整'} ${p.delta > 0 ? '+' : ''}${p.delta}（${p.reason}）`);

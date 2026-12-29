@@ -1245,7 +1245,7 @@
       buzz_reopen: '重开抢答', lottery_start: `抽奖开始：${p.prize} ×${p.draw_count}`,
       lottery_win: `中奖 ${(p.winners || []).map((w) => w.name).join('、')}`,
       lottery_reset: '抽奖记录重置', adjust: `加分 ${p.delta}`, announce: `广播「${p.text}」`,
-      student_join: `${p.name} 入场`, session_reset: '场次被重置', settings_changed: '设置被修改',
+      attendance: `已入场 ${p.students} 人`, session_reset: '场次被重置', settings_changed: '设置被修改',
       screen: `大屏切到 ${p.mode === 'final' ? '结课' : '实况'}`,
       view_changed: `排名公布改为「${{ always: '实时', reveal: '只每题', hidden: '不公布' }[p.rank_mode]}」`,
       file_push: `推送资料 ${p.name}`, file_delete: `删除资料 ${p.name}`, file_update: `修改链接 ${p.file && p.file.name}`,
@@ -1261,13 +1261,13 @@
       return;
     }
     if (type === 'buzz_progress' && CS && CS.live_round) {
-      const row = (CS.rounds || []).find((x) => Number(x.id) === Number(CS.live_round.round_id)) || {};
-      paintBuzzPanel({ buzz: row.buzz || [], deadline_ms: CS.live_round.deadline_ms, phase: 'buzz' });
+      const leaders = (p.leaders || []).map((row) => ({ ...row, valid: true }));
+      paintBuzzPanel({ buzz: leaders, phase: 'buzz' });
       $('hOnline').textContent = p.online ?? $('hOnline').textContent;
-      $('lAnswered').textContent = `${p.entrants} 人抢答`;
+      $('lAnswered').textContent = `${p.entrants} 人抢答 · ${p.attempted - p.entrants} 人无效`;
       return;
     }
-    if (type === 'student_join') { load(true); return; }
+    if (type === 'attendance') { load(true); return; }
     if (['round_open', 'round_closed', 'buzz_done', 'buzz_reopen', 'lottery_start', 'lottery_win', 'lottery_reset',
       'adjust', 'announce', 'session_reset', 'settings_changed', 'student_moved', 'rehearse', 'virtual_purged',
       'file_push', 'file_hide', 'file_delete', 'file_update', 'decks_changed', 'courseware_page', 'courseware_close',

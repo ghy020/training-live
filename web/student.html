@@ -165,7 +165,7 @@
     </div>
     <div class="stem" id="buzzStem">—</div>
     <button class="buzzBtn" id="buzzBtn">抢　答</button>
-    <div class="buzzMeta" id="buzzMeta">看到按钮亮起就点，系统按「你看到 → 点下去」的时间排名，与网速无关。</div>
+    <div class="buzzMeta" id="buzzMeta">按按钮可用到点击的用时排名，请在选定前提交。</div>
     <div class="race" id="buzzRace"></div>
   </div>
 
@@ -238,7 +238,7 @@
   const $ = (id) => document.getElementById(id);
   const show = (el, on) => el.classList.toggle('hide', !on);
   let ST = null, live = null, picked = new Set(), submitted = null;
-  let timerId = null, joined = false, toastT = null;
+  let timerId = null, toastT = null;
   let buzzShownAt = 0, buzzClicked = null;
 
   function toast(t) {
@@ -264,17 +264,31 @@
       if (hint) hint.classList.toggle('hide', !preFilled);
       return;
     }
-    joined = true;
     paintMe();
     paintBoard();
     paintCourseware(st.courseware);
     paintFiles(st.files);
     const cur = st.live_round;
-    if (cur && (!live || live.round_id !== cur.round_id)) {
-      if (cur.mode === 'buzz') startBuzz(cur); else startQuiz(cur);
-    } else if (!cur) {
-      endRoundView();
+    if (!cur) endRoundView();
+    else if (!live || live.round_id !== cur.round_id || live.phase !== cur.phase ||
+      (cur.phase === 'buzz' && live.pushed_ms !== cur.pushed_ms)) {
+      if (cur.phase === 'buzz') startBuzz(cur);
+      else if (cur.mode === 'buzz' && cur.winner_id !== st.my.id) {
+        showTaken(cur, cur.buzz.leading, cur.buzz.entrants);
+      } else startQuiz(cur);
     } else live = cur;
+    if (cur && cur.phase === 'answer' && st.my.last_result?.round_id === cur.round_id && !submitted) {
+      submitted = st.my.last_result;
+      $('qSubmit').disabled = true;
+      for (const b of $('qOpts').children) {
+        b.disabled = true;
+        b.classList.toggle('on', submitted.picked.includes(b.dataset.k));
+      }
+      show($('cDone'), true);
+      $('dTitle').textContent = '已提交 ✓';
+      $('dSub').textContent = '等待导师收题揭晓';
+      $('dDetail').textContent = '';
+    }
     paintMarquee();
   }
 
@@ -323,6 +337,13 @@
   }
 
   /* ---------- 抢答 ---------- */
+  function showTaken(round, winner, entrants) {
+    endRoundView();
+    live = round;
+    show($('cWait'), false); show($('cTaken'), true);
+    $('tTitle').textContent = winner ? `本题被 ${winner.name} 抢到` : '没人抢到这题';
+    $('tSub').textContent = winner ? `反应 ${winner.reaction_ms}ms · 共 ${entrants} 人抢答` : '讲师可以重开抢答';
+  }
   function startBuzz(round) {
     live = round; picked = new Set(); submitted = null; buzzClicked = null;
     show($('cWait'), false); show($('cQuiz'), false); show($('cTaken'), false);
@@ -335,9 +356,14 @@
     $('buzzRace').innerHTML = '';
     const b = $('buzzBtn');
     b.className = 'buzzBtn'; b.textContent = '抢　答'; b.disabled = false;
-    // 关键：从「按钮可点」这一刻起用单调时钟计时，网速只影响你什么时候看到，
-    // 而反应时间是从看到算起，所以不会因为网络慢而吃亏。
+    // 反应用时从按钮可用时算起，选定前仍须送达服务器。
     buzzShownAt = performance.now();
+    if (round.buzz?.my_reaction) {
+      buzzClicked = round.buzz.my_reaction;
+      b.disabled = true;
+      b.textContent = '已抢答';
+      paintRace(buzzClicked);
+    }
     tickBuzz();
     clearInterval(timerId);
     timerId = setInterval(tickBuzz, 100);
@@ -363,10 +389,10 @@
       return;
     }
     buzzClicked = r.json.result;
-    $('buzzBtn').textContent = `已抢到报价 ${reaction}ms`;
+    $('buzzBtn').textContent = `已抢答  ${reaction}ms`;
     $('buzzBtn').classList.add('me');
     if (navigator.vibrate) navigator.vibrate(40);
-    paintRace(buzzClicked);
+    paintRace(buzzClicked, buzzClicked);
   };
   function paintRace(mine, eventPayload) {
     if (!live) return;
@@ -546,48 +572,40 @@
   RT.onEvent = (type, p) => {
     if (!ST) return;
     if (type === 'round_open') {
+      if (live && live.round_id === p.round_id) return;
       if (navigator.vibrate) navigator.vibrate(60);
       if (p.mode === 'buzz') startBuzz(p); else startQuiz(p);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       toast(p.mode === 'buzz' ? `抢答题来了：第 ${p.seq} 题` : `导师推送了第 ${p.seq} 题`);
       return;
     }
-    if (type === 'buzz_click') {
-      if (p.student_id === (ST.my && ST.my.id)) paintRace(p, p);
-      else paintRace(null, p);
+    if (type === 'attendance') {
+      ST.session.online = p.online; ST.session.students = p.students;
+      $('onlineN').textContent = p.online;
       return;
     }
     if (type === 'buzz_progress' && live && p.round_id === live.round_id) {
       $('buzzMeta').innerHTML = `${p.entrants} 人抢答` + (p.leading ? ` · 最快 ${RT.esc(p.leading.name)} ${p.leading.reaction_ms}ms` : '');
       return;
     }
-    if (type === 'buzz_done') {
-      clearInterval(timerId);
-      show($('cBuzz'), false);
-      if (ST.my && p.winner && p.winner.student_id === ST.my.id) {
+    if (type === 'buzz_done' && ST.my && live && live.phase !== 'answer' && live.round_id === p.round_id) {
+      const round = { ...live, phase: 'answer', deadline_ms: p.answer_deadline_ms,
+        open_ms: p.answer_open_ms, pushed_ms: p.answer_deadline_ms - p.answer_open_ms,
+        winner_id: p.winner?.student_id, buzz_bonus: p.bonus };
+      if (p.winner && p.winner.student_id === ST.my.id) {
+        startQuiz(round);
         toast('🎯 你抢到了！本题由你作答');
-        // 服务端已把本轮切成 answer 阶段，重新拉一次快照拿到作答窗口
-        RT.state().catch(() => { });
-      } else {
-        show($('cTaken'), true);
-        $('tTitle').textContent = p.winner ? `本题被 ${p.winner.name} 抢到` : '没人抢到这题';
-        $('tSub').innerHTML = p.winner
-          ? `反应 ${p.winner.reaction_ms}ms · 共 ${p.entrants} 人抢答`
-          : '可能大家都没注意，讲师可以重开抢答';
-        if (p.rejected && p.rejected.length) {
-          $('tSub').innerHTML += `<br><span class="small">有 ${p.rejected.length} 次抢答被判无效（快于人类反应下限）</span>`;
-        }
-      }
+      } else showTaken(round, p.winner, p.entrants);
       return;
     }
-    if (type === 'buzz_reopen') {
-      if (live) { live.deadline_ms = p.deadline_ms; buzzShownAt = performance.now(); buzzClicked = null;
-        const b = $('buzzBtn'); b.className = 'buzzBtn'; b.textContent = '抢　答'; b.disabled = false;
-        $('buzzRace').innerHTML = ''; $('buzzMeta').textContent = '讲师重开了抢答，再来一次。';
-        clearInterval(timerId); timerId = setInterval(tickBuzz, 100); }
+    if (type === 'buzz_reopen' && live && live.round_id === p.round_id && live.pushed_ms !== p.pushed_ms) {
+      startBuzz({ ...live, ...p, phase: 'buzz', buzz: null, winner_id: null });
       return;
     }
-    if (type === 'round_closed') { reveal(p.round_id, p); paintMe(); paintBoard(); return; }
+    if (type === 'round_closed') {
+      if (p.board) ST.board = p.board;
+      reveal(p.round_id, p); return;
+    }
     if (type === 'progress' && live && p.round_id === live.round_id && !submitted) {
       $('qHint').textContent = `已有 ${p.answered} 人提交 · 手越快速度分越高`;
       $('onlineN').textContent = p.online || ST.session.online;
@@ -673,8 +691,7 @@
   };
   $('wClose').onclick = () => show($('mWin'), false);
 
-  setInterval(() => { if (joined) RT.getJSON('/api/ping').catch(() => { }); }, 45000);
-
+  // 定期 state 已更新在线时间，不再重复发送 ping。
   (async function boot() {
     try { await RT.start({ onEvent: RT.onEvent, onState: RT.onState, onLine: RT.onLine }); }
     catch (e) {
