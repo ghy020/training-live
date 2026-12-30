@@ -372,6 +372,7 @@ function publicState(student, req) {
     };
     if (livePayload.mode === 'buzz') {
       const ranking = store.buzzRanking(live.id);
+      livePayload.buzz_bonus = Number(s.buzz_bonus);
       livePayload.buzz = {
         bonus: Number(s.buzz_bonus), min_ms: Number(s.buzz_min_ms),
         entrants: ranking.filter((r) => r.valid).length,
@@ -408,6 +409,7 @@ function publicState(student, req) {
       last_result: last ? {
         round_id: Number(last.round_id), score: Number(last.score),
         is_correct: Number(last.is_correct) === 1, base_score: Number(last.base_score),
+        bonus_score: Number(last.bonus_score || 0),
         speed_score: Number(last.speed_score), speed_pct: Math.round(Number(last.speed_ratio) * 100),
         picked: arrOf(last.picked),
         streak: Number(last.streak), multiplier: Number(last.multiplier),
@@ -573,8 +575,7 @@ function finishBuzz(roundId) {
       .map((r) => ({ student_id: r.student_id, name: r.name, reaction_ms: r.reaction_ms, reason: r.reason })),
     answer_deadline_ms: now + Number(s.open_ms),
     answer_open_ms: Number(s.open_ms),
-    bonus: Number(s.buzz_bonus),
-    board: publicBoard(true),
+    bonus: Number(s.buzz_bonus), // 选人不改变成绩，收题再发榜单
   });
   // 抢答阶段没有答题分布，计时器改盯新的答题窗口
   startProgressTicker();
@@ -596,6 +597,8 @@ function startProgressTicker() {
       emit('buzz_progress', {
         round_id: Number(r.id), entrants: ranking.filter((x) => x.valid).length,
         attempted: ranking.length,
+        leaders: ranking.filter((x) => x.valid).slice(0, 3)
+          .map(({ name, reaction_ms, place }) => ({ name, reaction_ms, place })),
         leading: lead ? { student_id: lead.student_id, name: lead.name, reaction_ms: lead.reaction_ms } : null,
         online: store.onlineStudentIds().length, server_ms: Date.now(),
       });
@@ -635,7 +638,7 @@ function pushRound(questionId, openMsOverride, mode = 'quiz') {
   );
   emit('round_open', {
     round_id: r.lastInsertRowid, question_id: Number(q.id), seq,
-    mode: buzz ? 'buzz' : 'quiz',
+    mode: buzz ? 'buzz' : 'quiz', phase: buzz ? 'buzz' : 'answer',
     type: q.type, stem: q.stem, options: JSON.parse(q.options), tag: q.tag,
     open_ms: openMs, pushed_ms: now, deadline_ms: now + openMs,
     base_score: base, speed_bonus: speed,
@@ -784,10 +787,22 @@ function handleLogin(req, res, body) {
 
   const { student, created, token } = store.upsertStudent({ name, phone_tail: tail, group_name: group });
   invalidateBoardCache();          // 新人入场要立刻出现在榜上，不能等缓存过期
-  if (created) emit('student_join', { id: Number(student.id), name: student.name, group_name: student.group_name });
-  emit('presence', { id: Number(student.id), seen_ms: Date.now() });
+  scheduleAttendance();
   sendJson(res, 200, { ok: true, created, my: publicState(student, req).my },
     { 'Set-Cookie': cookie('tl_st', token) });
+}
+
+// 入场只发人数，连续扫码时每两秒最多一次，明细由导师快照提供。
+let attendanceTimer;
+function scheduleAttendance() {
+  if (attendanceTimer) return;
+  attendanceTimer = setTimeout(() => {
+    attendanceTimer = null;
+    emit('attendance', {
+      students: Number(store.get('SELECT COUNT(*) c FROM students').c),
+      online: store.onlineStudentIds().length,
+    });
+  }, 2000);
 }
 
 function handleCoachLogin(req, res, body) {
@@ -799,6 +814,8 @@ function handleCoachLogin(req, res, body) {
 }
 
 /* ============================ 路由 ============================ */
+const { gzipSync } = require('node:zlib');
+const staticCache = new Map();
 function serveStatic(req, res, urlPath) {
   const map = {
     '/': 'index.html', '/student': 'student.html', '/coach': 'coach.html',
@@ -810,11 +827,32 @@ function serveStatic(req, res, urlPath) {
   const full = path.join(WEB_DIR, file);
   if (!full.startsWith(WEB_DIR) || !fs.existsSync(full) || !fs.statSync(full).isFile()) return send404(res);
   const ext = path.extname(full).toLowerCase();
-  res.writeHead(200, {
+  const stat = fs.statSync(full);
+  const tag = `W/"${stat.size}-${stat.mtimeMs}"`;
+  const headers = {
     'Content-Type': MIME[ext] || 'application/octet-stream',
     'Cache-Control': ext === '.html' ? 'no-store' : 'no-cache',
-    'Content-Length': fs.statSync(full).size,
+    'Vary': 'Accept-Encoding', ETag: tag,
+  };
+  if (req.headers['if-none-match'] === tag) {
+    res.writeHead(304, headers);
+    return res.end();
+  }
+  // 仅缓存固定 web 目录的文本资源，SSE 和上传文件保持流式传输。
+  const gzip = (req.headers['accept-encoding'] || '').split(',').some((v) => {
+    const [encoding, quality] = v.trim().toLowerCase().split(/\s*;\s*q\s*=\s*/);
+    return encoding === 'gzip' && (quality === undefined || Number(quality) > 0);
   });
+  if (gzip && ['.html', '.js', '.css'].includes(ext)) {
+    let entry = staticCache.get(full);
+    if (entry?.tag !== tag) {
+      entry = { tag, body: gzipSync(fs.readFileSync(full)) };
+      staticCache.set(full, entry);
+    }
+    res.writeHead(200, { ...headers, 'Content-Encoding': 'gzip', 'Content-Length': entry.body.length });
+    return res.end(entry.body);
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': stat.size });
   fs.createReadStream(full).pipe(res);
 }
 /**
@@ -855,6 +893,17 @@ function send404(res) {
   res.end('404 Not Found');
 }
 
+function replay(req, url, limit) {
+  const since = Math.max(Number(url.searchParams.get('since') || 0), Number(req.headers['last-event-id'] || 0));
+  const cursor = store.cursor();
+  const source = url.searchParams.get('project');
+  const reset = !Number.isSafeInteger(since) || since > cursor || (source && source !== String(project.id))
+    || (since > 0 && since < Number(store.get('SELECT MIN(id) first FROM events').first) - 1);
+  const events = reset ? [] : store.eventsSince(since, limit + 1);
+  if (reset || events.length > limit) return { cursor, events: [], reset: true };
+  return { cursor, events };
+}
+
 async function handleApi(req, res, url) {
   const p = url.pathname;
   const seg = p.split('/').filter(Boolean);      // ['api', ...]
@@ -885,8 +934,7 @@ async function handleApi(req, res, url) {
     return sendJson(res, 200, publicState(me, req));
   }
   if (p === '/api/poll') {
-    const since = Number(url.searchParams.get('since') || 0);
-    return sendJson(res, 200, { events: store.eventsSince(since), cursor: store.cursor() });
+    return sendJson(res, 200, replay(req, url, 200));
   }
   if (p === '/api/events') {
     const me = currentUser(req);
@@ -900,8 +948,9 @@ async function handleApi(req, res, url) {
     res.write(': connected\n\n');
     res.write(`retry: 2000\n\n`);
     clients.add(res);
-    const since = Number(url.searchParams.get('since') || 0);
-    for (const e of store.eventsSince(since, 500)) {
+    const batch = replay(req, url, 500);
+    if (batch.reset) res.write('event: resync\ndata: {}\n\n');
+    for (const e of batch.events) {
       res.write(`id: ${e.id}\nevent: msg\ndata: ${JSON.stringify(e)}\n\n`);
     }
     const beat = setInterval(() => { try { res.write(': ping\n\n'); } catch { /* noop */ } }, 25000);
@@ -940,10 +989,7 @@ async function handleApi(req, res, url) {
       streak: Number(answer.streak), multiplier: Number(answer.multiplier),
       latency_ms: Number(answer.latency_ms), mode, already,
     };
-    if (!already) {
-      invalidateBoardCache();
-      emit('answer_saved', { student_id: Number(me.id), name: me.name, round_id: Number(round.id), score: shaped.score, latency_ms: shaped.latency_ms });
-    }
+    if (!already) invalidateBoardCache();
     return sendJson(res, 200, { ok: true, result: shaped, my: publicState(me, req).my });
   }
   if (p === '/api/buzz' && req.method === 'POST') {
@@ -978,7 +1024,6 @@ async function handleApi(req, res, url) {
       entrants: valid.length, duplicate,
       leading: valid[0] ? { student_id: valid[0].student_id, name: valid[0].name, reaction_ms: valid[0].reaction_ms } : null,
     };
-    if (!duplicate) emit('buzz_click', payload);
     return sendJson(res, 200, { ok: true, result: payload });
   }
 
@@ -1189,7 +1234,7 @@ async function handleApi(req, res, url) {
     store.run('DELETE FROM buzz_entries WHERE round_id = ?', round.id);
     store.run("UPDATE rounds SET phase = 'buzz', winner_id = NULL, pushed_ms = ?, open_ms = ? WHERE id = ?",
       now, Number(body.open_ms || s.buzz_open_ms), round.id);
-    emit('buzz_reopen', { round_id: Number(round.id), deadline_ms: now + Number(body.open_ms || s.buzz_open_ms) });
+    emit('buzz_reopen', { round_id: Number(round.id), pushed_ms: now, deadline_ms: now + Number(body.open_ms || s.buzz_open_ms) });
     startProgressTicker();
     return sendJson(res, 200, { ok: true });
   }
